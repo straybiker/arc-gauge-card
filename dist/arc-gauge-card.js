@@ -23,7 +23,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.0.2';
+const CARD_VERSION = '1.0.3';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const STEP_MULTIPLIERS = [1, 2, 2.5, 3, 4, 5, 6, 8];
@@ -393,29 +393,17 @@ class ArcGaugeCard extends HTMLElement {
       stop.style.stopColor = color;
       gradient.append(stop);
     });
-    // The glow is a cone of light under the arc: widest and brightest at the
-    // needle tip, and it fades out towards the needle base.
-    const coneLength = needleLength * 0.8;
-    const glow = svgEl('linearGradient', {
-      id: `${this._id}-glow`,
-      class: 'glow',
-      gradientUnits: 'userSpaceOnUse',
-      x1: 0,
-      x2: 0,
-      y1: cy - radius,
-      y2: cy - radius + coneLength,
-    });
-    glow.append(
-      svgEl('stop', { offset: 0, 'stop-opacity': 0.5 }),
-      svgEl('stop', { offset: 1, 'stop-opacity': 0 })
+    // A soft spot of light that hangs from the arc at the needle tip. The
+    // stops follow a bell curve: a linear fade shows a visible edge.
+    const glow = svgEl('radialGradient', { id: `${this._id}-glow`, class: 'glow' });
+    [[0, 0.55], [0.2, 0.4], [0.4, 0.22], [0.6, 0.09], [0.8, 0.02], [1, 0]].forEach(([offset, opacity]) =>
+      glow.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
     );
-    const soften = svgEl('filter', { id: `${this._id}-soften`, x: '-50%', y: '-50%', width: '200%', height: '200%' });
-    soften.append(svgEl('feGaussianBlur', { stdDeviation: clamp(width * 0.012, 1.2, 3.5) }));
     // The glow stays below the arc line. A circle around the pivot keeps its
     // shape when the pointer group rotates.
     const glowClip = svgEl('clipPath', { id: `${this._id}-clip` });
     glowClip.append(svgEl('circle', { cx, cy, r: radius - stroke / 2 }));
-    defs.append(gradient, glow, soften, glowClip);
+    defs.append(gradient, glow, glowClip);
     svg.append(defs);
 
     const [x0, y0] = point(-HALF_SWEEP, radius);
@@ -477,18 +465,21 @@ class ArcGaugeCard extends HTMLElement {
     const tipY = cy - radius - 2;
     const baseY = cy - radius + needleLength;
     const half = clamp(width * 0.017, 2, 6.5);
-    const coneHalf = clamp(width * 0.085, 6, 26);
+    const glowHalf = clamp(width * 0.12, 8, 34);
     const needle = svgEl('g', { class: 'needle' });
     needle.append(
       svgEl('polygon', { points: `${cx},${tipY} ${cx},${baseY} ${cx - half},${baseY}` }),
       svgEl('polygon', { class: 'shade', points: `${cx},${tipY} ${cx + half},${baseY} ${cx},${baseY}` })
     );
     pointer.append(
-      // The top edge starts above the arc; the clip cuts it to the arc shape.
-      svgEl('polygon', {
-        points: `${cx - coneHalf},${tipY - 6} ${cx + coneHalf},${tipY - 6} ${cx},${cy - radius + coneLength}`,
+      // Centred on the arc, so the clip leaves the lower half: narrow, and
+      // longest along the needle.
+      svgEl('ellipse', {
+        cx,
+        cy: cy - radius,
+        rx: glowHalf,
+        ry: needleLength * 0.75,
         fill: `url(#${this._id}-glow)`,
-        filter: `url(#${this._id}-soften)`,
         'clip-path': `url(#${this._id}-clip)`,
       }),
       needle
