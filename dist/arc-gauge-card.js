@@ -23,7 +23,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.0.0';
+const CARD_VERSION = '1.0.1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const STEP_MULTIPLIERS = [1, 2, 2.5, 3, 4, 5, 6, 8];
@@ -398,7 +398,11 @@ class ArcGaugeCard extends HTMLElement {
       svgEl('stop', { offset: 0, 'stop-opacity': 0.34 }),
       svgEl('stop', { offset: 1, 'stop-opacity': 0 })
     );
-    defs.append(gradient, glow);
+    // The glow stays below the arc line. A circle around the pivot keeps its
+    // shape when the pointer group rotates.
+    const glowClip = svgEl('clipPath', { id: `${this._id}-clip` });
+    glowClip.append(svgEl('circle', { cx, cy, r: radius - stroke / 2 }));
+    defs.append(gradient, glow, glowClip);
     svg.append(defs);
 
     const [x0, y0] = point(-HALF_SWEEP, radius);
@@ -472,6 +476,7 @@ class ArcGaugeCard extends HTMLElement {
         rx: width * 0.21,
         ry: needleLength * 0.72,
         fill: `url(#${this._id}-glow)`,
+        'clip-path': `url(#${this._id}-clip)`,
       }),
       needle
     );
