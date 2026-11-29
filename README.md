@@ -241,6 +241,10 @@ The Validate workflow runs the HACS repository checks and compares the tag with 
 Issues and pull requests are welcome.
 <!-- ha-marketplace:exclude-end -->
 
+## Credits
+
+The arc gauge is the idea of Johan Kuipers.
+
 ## License
 
 [MIT](LICENSE)
