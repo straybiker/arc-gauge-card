@@ -395,7 +395,7 @@ class ArcGaugeCard extends HTMLElement {
     });
     const glow = svgEl('radialGradient', { id: `${this._id}-glow`, class: 'glow' });
     glow.append(
-      svgEl('stop', { offset: 0, 'stop-opacity': 0.18 }),
+      svgEl('stop', { offset: 0, 'stop-opacity': 0.34 }),
       svgEl('stop', { offset: 1, 'stop-opacity': 0 })
     );
     defs.append(gradient, glow);
@@ -468,9 +468,9 @@ class ArcGaugeCard extends HTMLElement {
     pointer.append(
       svgEl('ellipse', {
         cx,
-        cy: cy - radius + needleLength * 0.45,
-        rx: width * 0.2,
-        ry: needleLength * 0.8,
+        cy: cy - radius + needleLength * 0.14,
+        rx: width * 0.21,
+        ry: needleLength * 0.72,
         fill: `url(#${this._id}-glow)`,
       }),
       needle
