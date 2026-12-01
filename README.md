@@ -1,6 +1,6 @@
 # Arc Gauge Card
 
-A dashboard card for Home Assistant. It shows a numeric entity on a shallow arc with a needle, one or two readouts and a name pill.
+A dashboard card for Home Assistant. It shows a numeric entity on an arc, with one or two readouts and a name. You can select one of six styles.
 
 ![Five arc gauges in a row, dark theme](images/dark.png)
 
@@ -12,11 +12,14 @@ A dashboard card for Home Assistant. It shows a numeric entity on a shallow arc 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 <!-- ha-marketplace:exclude-end -->
 
+![The six styles of the card](images/styles.png)
+
 ## Features
 
-- A second readout next to the main value, for example energy today next to power.
-- A split mode for signed values: import on the left, export on the right.
-- An arc gradient with any number of colour stops. The name pill and the glow take the colour at the needle position.
+- Six styles: needle, fill, segments, slim needle, glow line and ring.
+- A second readout with the main value, for example energy today with power.
+- A split mode for signed values, for example grid import and export.
+- An arc gradient with any number of colour stops. The pointer and the glow take the colour at the value.
 - A layout that follows the card width. The gauge stays readable in a row of five and in a narrow phone column.
 - A visual editor, and an entry in the card picker with a live preview.
 - Light and dark themes. The card uses the colours of your theme.
@@ -49,7 +52,7 @@ The Marketplace adds the dashboard resource for you.
 1. Download `arc-gauge-card.js` from the [latest release](https://github.com/straybiker/arc-gauge-card/releases/latest), or from the `dist` folder.
 2. Copy the file to `/config/www/arc-gauge-card.js`.
 3. Go to **Settings > Dashboards**, select the three dots, then **Resources**.
-4. Add the URL `/local/arc-gauge-card.js?v=1.0.3` with the type **JavaScript module**.
+4. Add the URL `/local/arc-gauge-card.js?v=1.1.0` with the type **JavaScript module**.
 5. Reload the browser page.
 
 Home Assistant caches files in `/local/` for 31 days. After each manual update, change the number after `?v=`. If you do not, browsers keep the old file.
@@ -77,14 +80,15 @@ A tap on the card opens the more-info dialog of the entity. A tap on the second 
 | --- | --- | --- | --- |
 | `type` | string | Required | `custom:arc-gauge-card` |
 | `entity` | string | Required | An entity with a numeric state. |
-| `name` | string | Friendly name of the entity | The text in the pill. |
+| `name` | string | Friendly name of the entity | The name on the card. |
+| `style` | string | `needle` | The look of the gauge. See [Styles](#styles). |
 | `min` | number | `0` | The value at the left end of the arc. |
 | `max` | number | `100` | The value at the right end of the arc. Must be greater than `min`. |
 | `unit` | string | Unit of the entity | The unit after the main value. |
 | `decimals` | number | `0` | The number of decimals of the main value. |
 | `colors` | list of strings | `['#90caf9', '#1e88e5']` | The colour stops of the arc, from left to right. |
-| `secondary` | object | None | A second readout on the right. See the table below. |
-| `split` | boolean | `false` | Shows a signed value as two readouts. See [Split mode](#split-mode). |
+| `secondary` | object | None | A second readout. See the table below. |
+| `split` | boolean | `false` | Shows the direction of a signed value. See [Split mode](#split-mode). |
 
 Options of `secondary`:
 
@@ -93,6 +97,29 @@ Options of `secondary`:
 | `entity` | string | Required | An entity with a numeric state. |
 | `unit` | string | Unit of the entity | The unit after the second value. |
 | `decimals` | number | `1` for a value below 10 that is not a whole number, else `0` | The number of decimals of the second value. |
+
+## Styles
+
+| Style | Description |
+| --- | --- |
+| `needle` | A needle below the arc, a label at each major tick, two readouts side by side and a name pill. |
+| `fill` | The arc fills up to the value. A knob shows the value. The name is at the top. |
+| `segments` | Separate bars light up to the value. A longer bar shows the value. |
+| `slim` | The layout of `needle`, with a hairline needle and fewer marks. |
+| `glow` | A thin lit line with a band of light below it and a bright dot at the value. |
+| `ring` | A 240 degree ring with the readouts in the middle. |
+
+The styles `fill`, `segments`, `glow` and `ring` are lower than `needle` and `slim`. They show the second readout below the main value, and only the two end values of the scale.
+
+On a scale that has negative and positive values, these four styles light up the arc from zero to the value.
+
+```yaml
+type: custom:arc-gauge-card
+entity: sensor.solar_power
+name: Solar
+style: glow
+max: 7000
+```
 
 ## Examples
 
@@ -114,7 +141,10 @@ secondary:
 
 ### Split mode
 
-Use split mode for an entity that is positive in one direction and negative in the other, for example grid power. The left readout shows the positive part with an import icon. The right readout shows the negative part with an export icon. The needle shows the signed value.
+Use split mode for an entity that is positive in one direction and negative in the other, for example grid power. The pointer shows the signed value.
+
+- In the styles `needle` and `slim`, the left readout shows the positive part with an import icon. The right readout shows the negative part with an export icon.
+- In the other styles, one readout shows the value without its sign. An import icon or an export icon shows the direction.
 
 ```yaml
 type: custom:arc-gauge-card
@@ -177,7 +207,7 @@ All cards in a row get the same height, and the pills align.
 
 Write the colour stops as hex values: `#rgb` or `#rrggbb`. The card blends hex stops, so the pill and the glow change smoothly with the value.
 
-Other CSS colours, for example `var(--primary-color)`, work on the arc. The card cannot blend them. The pill then takes the colour of the nearest stop.
+Other CSS colours, for example `var(--primary-color)`, work on the arc. The card cannot blend them. The pill, the pointer and the glow then take the colour of the nearest stop.
 
 ### Width
 
@@ -185,26 +215,30 @@ The card draws the gauge again each time its width changes.
 
 ![Two gauges in a 380 px wide row](images/narrow.png)
 
+The `needle` style changes its scale labels with the width:
+
 | Gauge width | Scale labels |
 | --- | --- |
 | 130 px or more | A label at each major tick. |
 | 70 px to 129 px | Labels at the two ends and at zero. Values from 1000 show as `1k`. |
 | Less than 70 px | No labels. |
 
-In a card that is 150 px wide or less, the second readout goes below the main value.
+The other styles always show values from 1000 as `1k`. They hide the labels when the gauge is too narrow for them.
+
+In a `needle` or `slim` card that is 150 px wide or less, the second readout goes below the main value. In a narrow `ring` card, the readouts go below the ring.
 
 In a sections view the card takes 6 columns and 3 rows by default. The minimum is 3 columns.
 
 ### Values
 
-- A value below `min` or above `max` puts the needle at the end of the arc. The readout shows the real value.
-- If the entity is unavailable or its state is not a number, the readout shows `—` and the needle fades.
+- A value below `min` or above `max` puts the pointer at the end of the arc. The readout shows the real value.
+- If the entity is unavailable or its state is not a number, the readout shows `—` and the pointer fades.
 - Numbers follow the number format of your Home Assistant user profile.
-- The needle does not animate when the operating system asks for reduced motion.
+- The gauge does not animate when the operating system asks for reduced motion.
 
 ### Theme
 
-The card reads these theme variables: `--primary-text-color`, `--secondary-text-color` and `--primary-color`. The background comes from the standard card of your theme.
+The card reads these theme variables: `--primary-text-color`, `--secondary-text-color`, `--primary-color` and `--card-background-color`. The background comes from the standard card of your theme.
 
 ## Troubleshooting
 
@@ -214,8 +248,9 @@ The card reads these theme variables: `--primary-text-color`, `--secondary-text-
 | The card looks the same after an update | The browser uses the cached file. Reload the page without cache. For a manual installation, change the number after `?v=`. |
 | The visual editor shows the YAML editor | `colors` must be a list. `secondary` must be an object with an `entity` key. |
 | "max must be greater than min" | Set `max` to a value above `min`. |
+| "style must be one of" | Use one of the style names in [Styles](#styles). |
 
-The browser console shows the loaded version: `ARC-GAUGE-CARD 1.0.3`.
+The browser console shows the loaded version: `ARC-GAUGE-CARD 1.1.0`.
 
 Tested with Home Assistant 2026.11.
 
@@ -228,6 +263,7 @@ Open [`dev/preview.html`](dev/preview.html) in a browser to see the card with mo
 
 ```text
 dev/preview.html?theme=light&width=380&cards=1,2
+dev/preview.html?style=all
 ```
 
 To make a release:

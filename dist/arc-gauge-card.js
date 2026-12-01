@@ -1,35 +1,48 @@
 /*
- * Arc Gauge Card: a shallow arc with a needle, two readouts and a name pill.
+ * Arc Gauge Card: an arc gauge with six styles, one or two readouts and a name.
  *
  *   type: custom:arc-gauge-card
  *   entity: sensor.power              # required, numeric state
- *   name: House                       # pill text, default: friendly name
+ *   name: House                       # default: friendly name
+ *   style: needle                     # needle, fill, segments, slim, glow, ring
  *   min: 0
  *   max: 8000
  *   unit: W                           # default: unit of the entity
  *   decimals: 0
  *   colors: ['#90caf9', '#1e88e5']    # gradient stops, left to right
- *   secondary:                        # optional readout on the right
+ *   secondary:                        # optional second readout
  *     entity: sensor.energy_today
  *     unit: kWh
  *     decimals: 1
- *   split: true                       # signed entity: positive part on the
- *                                     # left, negative part on the right
+ *   split: true                       # signed entity: shows the direction
  *
  * The geometry is drawn in real pixels and redrawn on resize, not scaled
- * through a viewBox, so tick labels keep a readable size in narrow cards.
+ * through a viewBox, so labels keep a readable size in narrow cards.
  *
  * Documentation: https://github.com/straybiker/arc-gauge-card
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.0.3';
+const CARD_VERSION = '1.1.0';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
+const RING_HALF_SWEEP = (120 * Math.PI) / 180;
 const STEP_MULTIPLIERS = [1, 2, 2.5, 3, 4, 5, 6, 8];
 const DEFAULT_COLORS = ['#90caf9', '#1e88e5'];
 const UNAVAILABLE = '—';
+const STYLE_LABELS = {
+  needle: 'Needle',
+  fill: 'Fill',
+  segments: 'Segments',
+  slim: 'Slim needle',
+  glow: 'Glow line',
+  ring: 'Ring',
+};
+const STYLES = Object.keys(STYLE_LABELS);
+// Styles that show the readouts one below the other, in the bow of the arc.
+const COMPACT = ['fill', 'segments', 'glow', 'ring'];
 const EDITOR_LABELS = {
+  style: 'Style',
   min: 'Minimum',
   max: 'Maximum',
   decimals: 'Decimals',
@@ -39,7 +52,7 @@ const EDITOR_LABELS = {
 };
 const EDITOR_HELPERS = {
   colors: 'Hex colours from left to right, for example #90caf9.',
-  split: 'Shows the positive part on the left and the negative part on the right. The second value is not shown.',
+  split: 'For a value that is positive in one direction and negative in the other. The second value is not shown.',
 };
 
 let instanceCount = 0;
@@ -71,6 +84,11 @@ function colorAt(colors, fraction) {
   if (!from || !to) return colors[Math.round(pos)];
   const t = pos - i;
   return `rgb(${from.map((v, k) => Math.round(v + (to[k] - v) * t)).join(', ')})`;
+}
+
+// "11k" fits where "11000" runs off the card.
+function shortNumber(value) {
+  return Math.abs(value) >= 1000 ? `${+(value / 1000).toFixed(2)}k` : String(+value.toFixed(6));
 }
 
 // Picks a round label step that gives at most maxLabels labels. A step that
@@ -106,6 +124,7 @@ const STYLE = `
   }
   ha-card {
     --agc-color: var(--primary-color);
+    --agc-surface: var(--ha-card-background, var(--card-background-color, #fff));
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -114,20 +133,40 @@ const STYLE = `
     overflow: hidden;
     cursor: pointer;
   }
-  .gauge { width: 100%; line-height: 0; }
+  .gauge { position: relative; width: 100%; line-height: 0; }
   svg { display: block; overflow: visible; }
   .arc { fill: none; stroke-linecap: round; }
   .arc.halo { opacity: 0.12; filter: blur(6px); }
+  .arc.track { opacity: 0.18; }
+  .arc.dim { stroke: var(--primary-text-color); opacity: 0.14; }
+  .arc.soft { opacity: 0.5; filter: blur(5px); }
+  .arc.band { stroke-linecap: butt; filter: blur(5px); }
+  .lit {
+    transition: stroke-dasharray 0.9s cubic-bezier(0.3, 0.1, 0.2, 1),
+      stroke-dashoffset 0.9s cubic-bezier(0.3, 0.1, 0.2, 1), opacity 0.3s;
+  }
   .tick { stroke: var(--primary-text-color); stroke-linecap: round; }
   .tick.minor { opacity: 0.4; }
   .tick.major { opacity: 0.9; }
+  .tick.faint { opacity: 0.22; }
+  .tick.soft { opacity: 0.5; }
   .label { fill: var(--primary-text-color); opacity: 0.85; }
+  .scale { fill: var(--secondary-text-color); }
+  .seg { stroke: var(--primary-text-color); stroke-linecap: round; opacity: 0.14; transition: opacity 0.4s; }
+  .seg.on { opacity: 1; }
+  .marker { stroke: var(--agc-color); stroke-linecap: round; transition: stroke 0.9s; }
+  .knob { fill: var(--agc-color); stroke: var(--agc-surface); transition: fill 0.9s; }
+  .dot { fill: var(--primary-text-color); stroke: var(--agc-surface); }
+  .ink { fill: var(--primary-text-color); }
+  .spot { fill: var(--agc-color); opacity: 0.55; filter: blur(4px); transition: fill 0.9s; }
   .pointer { transition: transform 0.9s cubic-bezier(0.3, 0.1, 0.2, 1), opacity 0.3s; }
   .needle { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--primary-text-color) 25%, transparent)); }
   .needle polygon { fill: var(--primary-text-color); }
   .needle .shade { opacity: 0.55; }
-  .glow stop { stop-color: var(--agc-color); }
+  .glow stop, .light stop { stop-color: var(--agc-color); }
+  .fade stop { stop-color: var(--primary-text-color); }
   ha-card.unavailable .pointer { opacity: 0.2; }
+  ha-card.unavailable .lit { opacity: 0; }
 
   .values {
     display: flex;
@@ -191,26 +230,74 @@ const STYLE = `
     .unit { font-size: max(0.5em, 8px); }
     .pill { padding: 0.4em 0.6em; }
   }
+
+  .style-slim .value { font-size: clamp(11px, 10.5cqw, 23px); font-weight: 600; }
+  .style-slim .values:not(.split) .value.secondary { font-weight: 400; color: var(--secondary-text-color); }
+  .style-slim .pill {
+    padding: 0.35em 0.9em;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--agc-color) 16%, transparent);
+    font-size: clamp(9px, 6.4cqw, 13px);
+    letter-spacing: 0;
+  }
+
+  /* Compact styles: the main value with the second value below it. */
+  .compact .values {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+    margin-top: 0;
+  }
+  .compact .value { font-size: clamp(11px, 13.5cqw, 28px); font-weight: 600; letter-spacing: -0.01em; }
+  .compact .value.secondary {
+    color: var(--secondary-text-color);
+    font-size: clamp(9px, 6.4cqw, 13px);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.3;
+  }
+  .compact .value.secondary .unit { font-size: 1em; font-weight: 400; }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    color: var(--primary-text-color);
+    font-size: clamp(9px, 6.4cqw, 13px);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .style-fill .name { margin-bottom: 6px; padding: 0 2px; text-align: left; color: var(--secondary-text-color); }
+  /* Pinned to the bottom, so names line up across cards of one row. */
+  .style-segments .name, .style-glow .name { margin-top: auto; padding-top: 8px; opacity: 0.85; }
+  .style-ring .name { align-self: center; max-width: 100%; opacity: 0.85; }
+  .style-ring .values { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
+  .style-ring .values.below { position: static; transform: none; margin-top: 2px; }
+  .style-ring .value.primary { font-size: clamp(11px, 12cqw, 25px); }
+
   @media (prefers-reduced-motion: reduce) {
-    .pointer, .pill { transition: none; }
+    .pointer, .pill, .lit, .seg, .marker, .knob, .spot { transition: none; }
   }
 `;
 
-const TEMPLATE = `
-  <style>${STYLE}</style>
-  <ha-card>
-    <div class="gauge"><svg aria-hidden="true"></svg></div>
-    <div class="values">
-      <div class="value primary">
-        <ha-icon hidden></ha-icon><span class="num"></span><span class="unit"></span>
-      </div>
-      <div class="value secondary">
-        <ha-icon hidden></ha-icon><span class="num"></span><span class="unit"></span>
-      </div>
-    </div>
-    <div class="pill-row"><span class="pill"></span></div>
-  </ha-card>
-`;
+const READOUT = (name) => `
+  <div class="value ${name}">
+    <ha-icon hidden></ha-icon><span class="num"></span><span class="unit"></span>
+  </div>`;
+const VALUES = `<div class="values">${READOUT('primary')}${READOUT('secondary')}</div>`;
+const GAUGE = '<svg aria-hidden="true"></svg>';
+
+function template(style) {
+  let body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="pill-row"><span class="pill"></span></div>`;
+  if (style === 'fill') body = `<div class="name"></div><div class="gauge">${GAUGE}</div>${VALUES}`;
+  if (style === 'segments' || style === 'glow') body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="name"></div>`;
+  if (style === 'ring') body = `<div class="gauge">${GAUGE}${VALUES}</div><div class="name"></div>`;
+  const compact = COMPACT.includes(style) ? ' compact' : '';
+  return `<style>${STYLE}</style><ha-card class="style-${style}${compact}">${body}</ha-card>`;
+}
 
 class ArcGaugeCard extends HTMLElement {
   constructor() {
@@ -239,6 +326,12 @@ class ArcGaugeCard extends HTMLElement {
       schema: [
         { name: 'entity', required: true, selector: { entity: { domain: ['sensor', 'number', 'input_number'] } } },
         { name: 'name', selector: { text: {} } },
+        {
+          name: 'style',
+          selector: {
+            select: { mode: 'dropdown', options: STYLES.map((value) => ({ value, label: STYLE_LABELS[value] })) },
+          },
+        },
         {
           type: 'grid',
           name: '',
@@ -280,10 +373,14 @@ class ArcGaugeCard extends HTMLElement {
     const min = Number(config.min ?? 0);
     const max = Number(config.max ?? 100);
     if (!(max > min)) throw new Error('arc-gauge-card: "max" must be greater than "min"');
+    const style = config.style ?? 'needle';
+    if (!STYLES.includes(style)) {
+      throw new Error(`arc-gauge-card: "style" must be one of: ${STYLES.join(', ')}`);
+    }
     const colors =
       Array.isArray(config.colors) && config.colors.length ? config.colors.map(String) : DEFAULT_COLORS;
     const secondary = typeof config.secondary === 'string' ? { entity: config.secondary } : config.secondary;
-    this._config = { ...config, min, max, colors, secondary };
+    this._config = { ...config, min, max, colors, secondary, style };
     this._build();
     this._layout();
     this._update();
@@ -314,20 +411,23 @@ class ArcGaugeCard extends HTMLElement {
   }
 
   getGridOptions() {
-    return { columns: 6, rows: 3, min_columns: 3, min_rows: 3 };
+    const compact = COMPACT.includes(this._config?.style);
+    return { columns: 6, rows: 3, min_columns: 3, min_rows: compact ? 2 : 3 };
   }
 
   _build() {
     const root = this.shadowRoot;
-    root.innerHTML = TEMPLATE;
+    root.innerHTML = template(this._config.style);
     this._card = root.querySelector('ha-card');
     this._gauge = root.querySelector('.gauge');
     this._svg = root.querySelector('svg');
     this._values = root.querySelector('.values');
     this._primary = root.querySelector('.primary');
     this._secondary = root.querySelector('.secondary');
-    this._pill = root.querySelector('.pill');
+    this._name = root.querySelector('.name, .pill');
     this._pointer = null;
+    this._lit = [];
+    this._segments = null;
     this._width = 0;
 
     this._card.addEventListener('click', () => this._moreInfo(this._config.entity));
@@ -353,8 +453,120 @@ class ArcGaugeCard extends HTMLElement {
     const width = Math.floor(this._gauge.clientWidth);
     if (!width || width === this._width) return;
     this._width = width;
+    this._pointer = null;
+    this._lit = [];
+    this._segments = null;
 
-    const { min, max, colors } = this._config;
+    const svg = this._svg;
+    svg.replaceChildren();
+    const defs = svgEl('defs');
+    svg.append(defs);
+    const draw = {
+      needle: this._drawNeedle,
+      fill: this._drawFill,
+      segments: this._drawSegments,
+      slim: this._drawSlim,
+      glow: this._drawGlow,
+      ring: this._drawRing,
+    }[this._config.style];
+    const height = draw.call(this, svg, defs, width);
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    this._update();
+  }
+
+  // Geometry of an arc that is symmetric around the top of its circle. Angles
+  // run clockwise from the top. A fraction is a 0..1 position on the scale.
+  _arc(width, { half = HALF_SWEEP, side = 0, top, radius }) {
+    const r = radius ?? Math.max(30, width - side) / (2 * Math.sin(half));
+    const cx = width / 2;
+    const cy = top + r;
+    const point = (angle, rr = r) => [cx + rr * Math.sin(angle), cy - rr * Math.cos(angle)];
+    this._half = half;
+    return {
+      cx, cy, r, top, half, point,
+      angle: (fraction) => (2 * fraction - 1) * half,
+      span: half <= Math.PI / 2 ? r * Math.sin(half) : r,
+      bottom: cy - r * Math.cos(half),
+      length: (rr = r) => 2 * half * rr,
+      d: (rr = r) => {
+        const [x0, y0] = point(-half, rr);
+        const [x1, y1] = point(half, rr);
+        return `M ${x0} ${y0} A ${rr} ${rr} 0 ${half > Math.PI / 2 ? 1 : 0} 1 ${x1} ${y1}`;
+      },
+    };
+  }
+
+  // The arc colours as a horizontal gradient between two x positions.
+  _gradient(defs, x1, x2) {
+    const { colors } = this._config;
+    const id = `${this._id}-arc`;
+    const gradient = svgEl('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1, x2, y1: 0, y2: 0 });
+    colors.forEach((color, i) => {
+      const stop = svgEl('stop', { offset: colors.length === 1 ? 0 : i / (colors.length - 1) });
+      stop.style.stopColor = color;
+      gradient.append(stop);
+    });
+    defs.append(gradient);
+    return `url(#${id})`;
+  }
+
+  // A soft spot of light that hangs from the arc at the needle tip. The stops
+  // follow a bell curve: a linear fade shows a visible edge. The clip keeps
+  // the light below the arc line. It is a circle around the pivot, so it keeps
+  // its shape when the pointer group rotates.
+  _glow(defs, cx, cy, clipRadius) {
+    const glow = svgEl('radialGradient', { id: `${this._id}-glow`, class: 'glow' });
+    [[0, 0.55], [0.2, 0.4], [0.4, 0.22], [0.6, 0.09], [0.8, 0.02], [1, 0]].forEach(([offset, opacity]) =>
+      glow.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
+    );
+    const clip = svgEl('clipPath', { id: `${this._id}-clip` });
+    clip.append(svgEl('circle', { cx, cy, r: clipRadius }));
+    defs.append(glow, clip);
+    return { fill: `url(#${this._id}-glow)`, 'clip-path': `url(#${this._id}-clip)` };
+  }
+
+  // A group that _update rotates around the pivot to the value.
+  _makePointer(cx, cy) {
+    const pointer = svgEl('g', { class: 'pointer' });
+    pointer.style.transformOrigin = `${cx}px ${cy}px`;
+    this._pointer = pointer;
+    return pointer;
+  }
+
+  // A path over the full sweep. _update shows only the part between zero and
+  // the value, with a dash pattern, so a change of value can animate.
+  _litPath(g, attrs, radius = g.r) {
+    const el = svgEl('path', { class: 'arc lit', d: g.d(radius), ...attrs });
+    this._lit.push({ el, length: g.length(radius) });
+    return el;
+  }
+
+  // The two end values of the scale, below the ends of the arc. With `inset`
+  // they go below the inner end of a mark that points to the pivot.
+  _endLabels(svg, g, gap, inset = 0) {
+    const { min, max } = this._config;
+    const [x0, y0] = g.point(-g.half, g.r - inset);
+    const [x1, y1] = g.point(g.half, g.r - inset);
+    const left = svgEl('text', {
+      class: 'scale', x: x0 - gap, y: y0 + gap + 12, 'font-size': 10, 'text-anchor': inset ? 'middle' : 'start',
+    });
+    left.textContent = shortNumber(min);
+    const right = svgEl('text', {
+      class: 'scale', x: x1 + gap, y: y1 + gap + 12, 'font-size': 10, 'text-anchor': inset ? 'middle' : 'end',
+    });
+    right.textContent = shortNumber(max);
+    svg.append(left, right);
+  }
+
+  // Moves the readouts up into the bow of the arc. A narrow arc has no room
+  // for them between the end labels.
+  _tuck(width, height, offset) {
+    this._values.style.marginTop = width >= 130 ? `${Math.round(offset - height)}px` : '2px';
+  }
+
+  _drawNeedle(svg, defs, width) {
+    const { min, max } = this._config;
     const stroke = clamp(width * 0.024, 3, 8);
     // Labels at every major tick, at the two ends and zero only, or none:
     // whatever the arc has room for.
@@ -372,46 +584,17 @@ class ArcGaugeCard extends HTMLElement {
     const cy = top + radius;
     const point = (angle, r) => [cx + r * Math.sin(angle), cy - r * Math.cos(angle)];
     const angleOf = (value) => -HALF_SWEEP + 2 * HALF_SWEEP * ((value - min) / (max - min));
-    this._angleOf = angleOf;
+    this._half = HALF_SWEEP;
 
-    const svg = this._svg;
-    svg.replaceChildren();
-    svg.setAttribute('width', width);
-    svg.setAttribute('height', height);
-
-    const defs = svgEl('defs');
-    const gradient = svgEl('linearGradient', {
-      id: `${this._id}-arc`,
-      gradientUnits: 'userSpaceOnUse',
-      x1: cx - chord / 2,
-      x2: cx + chord / 2,
-      y1: 0,
-      y2: 0,
-    });
-    colors.forEach((color, i) => {
-      const stop = svgEl('stop', { offset: colors.length === 1 ? 0 : i / (colors.length - 1) });
-      stop.style.stopColor = color;
-      gradient.append(stop);
-    });
-    // A soft spot of light that hangs from the arc at the needle tip. The
-    // stops follow a bell curve: a linear fade shows a visible edge.
-    const glow = svgEl('radialGradient', { id: `${this._id}-glow`, class: 'glow' });
-    [[0, 0.55], [0.2, 0.4], [0.4, 0.22], [0.6, 0.09], [0.8, 0.02], [1, 0]].forEach(([offset, opacity]) =>
-      glow.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
-    );
-    // The glow stays below the arc line. A circle around the pivot keeps its
-    // shape when the pointer group rotates.
-    const glowClip = svgEl('clipPath', { id: `${this._id}-clip` });
-    glowClip.append(svgEl('circle', { cx, cy, r: radius - stroke / 2 }));
-    defs.append(gradient, glow, glowClip);
-    svg.append(defs);
+    const paint = this._gradient(defs, cx - chord / 2, cx + chord / 2);
+    const glow = this._glow(defs, cx, cy, radius - stroke / 2);
 
     const [x0, y0] = point(-HALF_SWEEP, radius);
     const [x1, y1] = point(HALF_SWEEP, radius);
     const d = `M ${x0} ${y0} A ${radius} ${radius} 0 0 1 ${x1} ${y1}`;
     svg.append(
-      svgEl('path', { class: 'arc halo', d, stroke: `url(#${this._id}-arc)`, 'stroke-width': stroke * 2.6 }),
-      svgEl('path', { class: 'arc', d, stroke: `url(#${this._id}-arc)`, 'stroke-width': stroke })
+      svgEl('path', { class: 'arc halo', d, stroke: paint, 'stroke-width': stroke * 2.6 }),
+      svgEl('path', { class: 'arc', d, stroke: paint, 'stroke-width': stroke })
     );
 
     const maxLabels = width >= 250 ? 6 : width >= 170 ? 4 : 3;
@@ -460,8 +643,7 @@ class ArcGaugeCard extends HTMLElement {
       svg.append(label);
     }
 
-    const pointer = svgEl('g', { class: 'pointer' });
-    pointer.style.transformOrigin = `${cx}px ${cy}px`;
+    const pointer = this._makePointer(cx, cy);
     const tipY = cy - radius - 2;
     const baseY = cy - radius + needleLength;
     const half = clamp(width * 0.017, 2, 6.5);
@@ -474,19 +656,218 @@ class ArcGaugeCard extends HTMLElement {
     pointer.append(
       // Centred on the arc, so the clip leaves the lower half: narrow, and
       // longest along the needle.
-      svgEl('ellipse', {
-        cx,
-        cy: cy - radius,
-        rx: glowHalf,
-        ry: needleLength * 0.75,
-        fill: `url(#${this._id}-glow)`,
-        'clip-path': `url(#${this._id}-clip)`,
-      }),
+      svgEl('ellipse', { cx, cy: cy - radius, rx: glowHalf, ry: needleLength * 0.75, ...glow }),
       needle
     );
     svg.append(pointer);
-    this._pointer = pointer;
-    this._update();
+    return height;
+  }
+
+  // The layout of the needle style, with a hairline needle and fewer marks.
+  _drawSlim(svg, defs, width) {
+    const { min, max } = this._config;
+    const stroke = clamp(width * 0.016, 2, 3);
+    const labels = width >= 70;
+    const g = this._arc(width, { side: labels ? 30 : 8, top: labels ? 20 : 6 });
+    const needle = clamp(width * 0.2, 12, 44);
+    const height = Math.ceil(g.bottom + needle * 0.55 + 4);
+    const paint = this._gradient(defs, g.cx - g.span, g.cx + g.span);
+    const glow = this._glow(defs, g.cx, g.cy, g.r - stroke / 2);
+    svg.append(svgEl('path', { class: 'arc', d: g.d(), stroke: paint, 'stroke-width': stroke }));
+
+    const tickStart = g.r - stroke / 2 - 4;
+    for (let i = 0; i <= 10; i++) {
+      const big = i % 5 === 0;
+      const angle = g.angle(i / 10);
+      const [ax, ay] = g.point(angle, tickStart);
+      const [bx, by] = g.point(angle, tickStart - (big ? 6 : 3));
+      svg.append(svgEl('line', { class: `tick ${big ? 'soft' : 'faint'}`, x1: ax, y1: ay, x2: bx, y2: by, 'stroke-width': 1 }));
+    }
+
+    if (labels) {
+      const values = min < 0 && max > 0 ? [min, 0, max] : [min, max];
+      for (const value of values) {
+        const angle = g.angle((value - min) / (max - min));
+        const [lx, ly] = g.point(angle, g.r + stroke / 2 + 9);
+        const label = svgEl('text', {
+          class: 'scale',
+          x: lx, y: ly,
+          'text-anchor': 'middle',
+          'dominant-baseline': 'central',
+          'font-size': 10,
+          transform: `rotate(${(angle * 180) / Math.PI} ${lx} ${ly})`,
+        });
+        label.textContent = shortNumber(value);
+        svg.append(label);
+      }
+    }
+
+    // The needle fades away from the arc.
+    const tipY = g.cy - g.r;
+    const fade = svgEl('linearGradient', {
+      id: `${this._id}-fade`, class: 'fade', gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: tipY, y2: tipY + needle,
+    });
+    fade.append(svgEl('stop', { offset: 0, 'stop-opacity': 1 }), svgEl('stop', { offset: 1, 'stop-opacity': 0 }));
+    defs.append(fade);
+
+    const pointer = this._makePointer(g.cx, g.cy);
+    pointer.append(
+      svgEl('ellipse', { cx: g.cx, cy: tipY, rx: clamp(width * 0.11, 8, 26), ry: needle * 0.8, ...glow }),
+      svgEl('line', {
+        x1: g.cx, y1: tipY, x2: g.cx, y2: tipY + needle,
+        stroke: `url(#${this._id}-fade)`, 'stroke-width': 1.75, 'stroke-linecap': 'round',
+      }),
+      svgEl('circle', { class: 'dot', cx: g.cx, cy: tipY, r: clamp(width * 0.024, 3, 4.5), 'stroke-width': 2 })
+    );
+    svg.append(pointer);
+    return height;
+  }
+
+  // The arc fills up to the value. A knob replaces the needle.
+  _drawFill(svg, defs, width) {
+    const stroke = clamp(width * 0.045, 4, 9);
+    const labels = width >= 90;
+    const g = this._arc(width, { side: stroke * 2 + 6, top: stroke / 2 + 5 });
+    const height = Math.ceil(g.bottom + stroke / 2 + (labels ? 16 : 4));
+    const paint = this._gradient(defs, g.cx - g.span, g.cx + g.span);
+    const pointer = this._makePointer(g.cx, g.cy);
+    pointer.append(svgEl('circle', { class: 'knob', cx: g.cx, cy: g.cy - g.r, r: stroke * 0.5 + 3, 'stroke-width': 3 }));
+    svg.append(
+      svgEl('path', { class: 'arc track', d: g.d(), stroke: paint, 'stroke-width': stroke }),
+      this._litPath(g, { stroke: paint, 'stroke-width': stroke }),
+      pointer
+    );
+    if (labels) this._endLabels(svg, g, stroke / 2);
+    this._tuck(width, height, g.top + stroke / 2 + clamp(width * 0.1, 10, 18));
+    return height;
+  }
+
+  // Separate bars light up to the value. A longer bar marks the value.
+  _drawSegments(svg, defs, width) {
+    const { colors } = this._config;
+    const length = clamp(width * 0.065, 5, 12);
+    const labels = width >= 90;
+    const g = this._arc(width, { side: 8, top: 6 });
+    const height = Math.ceil(g.bottom + length + (labels ? 16 : 2));
+    const count = clamp(Math.round(width / 9) * 2 + 1, 15, 41);
+    this._segments = [];
+    for (let i = 0; i < count; i++) {
+      const fraction = i / (count - 1);
+      const angle = g.angle(fraction);
+      const [ax, ay] = g.point(angle);
+      const [bx, by] = g.point(angle, g.r - length);
+      const el = svgEl('line', { class: 'seg', x1: ax, y1: ay, x2: bx, y2: by, 'stroke-width': clamp(width * 0.014, 1.5, 2.5) });
+      this._segments.push({ el, fraction, color: colorAt(colors, fraction) });
+      svg.append(el);
+    }
+    const pointer = this._makePointer(g.cx, g.cy);
+    const tipY = g.cy - g.r;
+    pointer.append(
+      svgEl('line', { class: 'marker', x1: g.cx, y1: tipY - 3, x2: g.cx, y2: tipY + length + 3, 'stroke-width': clamp(width * 0.017, 2, 3) })
+    );
+    svg.append(pointer);
+    if (labels) this._endLabels(svg, g, 0, length + 3);
+    this._tuck(width, height, g.top + length + clamp(width * 0.08, 8, 14));
+    return height;
+  }
+
+  // A thin lit line with a band of light below it and a bright dot at the value.
+  _drawGlow(svg, defs, width) {
+    const labels = width >= 90;
+    const g = this._arc(width, { side: 20, top: 10 });
+    const height = Math.ceil(g.bottom + (labels ? 18 : 6));
+    const paint = this._gradient(defs, g.cx - g.span, g.cx + g.span);
+
+    // The band is a wide stroke below the arc line. It fades toward the pivot.
+    // The blur hides its straight ends, and the clip keeps the blurred light
+    // below the arc line.
+    const band = clamp(width * 0.2, 12, 36);
+    const light = svgEl('radialGradient', {
+      id: `${this._id}-light`, class: 'light', gradientUnits: 'userSpaceOnUse', cx: g.cx, cy: g.cy, r: g.r,
+    });
+    light.append(
+      svgEl('stop', { offset: (g.r - band) / g.r, 'stop-opacity': 0 }),
+      svgEl('stop', { offset: 1, 'stop-opacity': 0.3 })
+    );
+    const clip = svgEl('clipPath', { id: `${this._id}-clip` });
+    clip.append(svgEl('circle', { cx: g.cx, cy: g.cy, r: g.r }));
+    defs.append(light, clip);
+    const lightBox = svgEl('g', { 'clip-path': `url(#${this._id}-clip)` });
+    lightBox.append(
+      this._litPath(g, { class: 'arc lit band', stroke: `url(#${this._id}-light)`, 'stroke-width': band }, g.r - band / 2)
+    );
+
+    const pointer = this._makePointer(g.cx, g.cy);
+    const tipY = g.cy - g.r;
+    pointer.append(
+      svgEl('circle', { class: 'spot', cx: g.cx, cy: tipY, r: clamp(width * 0.05, 5, 9) }),
+      svgEl('circle', { class: 'ink', cx: g.cx, cy: tipY, r: clamp(width * 0.02, 2.5, 3.5) })
+    );
+    svg.append(
+      lightBox,
+      svgEl('path', { class: 'arc dim', d: g.d(), 'stroke-width': 2 }),
+      this._litPath(g, { class: 'arc lit soft', stroke: paint, 'stroke-width': 8 }),
+      this._litPath(g, { stroke: paint, 'stroke-width': 3 }),
+      pointer
+    );
+    if (labels) this._endLabels(svg, g, 1);
+    this._tuck(width, height, g.top + clamp(width * 0.12, 12, 20));
+    return height;
+  }
+
+  // A 240 degree ring with the readouts in the middle.
+  _drawRing(svg, defs, width) {
+    const { colors } = this._config;
+    const stroke = clamp(width * 0.05, 4, 9);
+    const radius = clamp((width - stroke) / 2 - 10, 14, 70);
+    const g = this._arc(width, { half: RING_HALF_SWEEP, top: stroke / 2 + 2, radius });
+    const height = Math.ceil(g.bottom + stroke / 2 + 2);
+
+    // A horizontal gradient puts the wrong colours on a ring. Short pieces
+    // take the colour of their position on the scale, and a mask gives them
+    // the shape of the track and of the lit part.
+    const pieces = () => {
+      const group = svgEl('g');
+      const count = 48;
+      const cap = stroke / 2 / g.r + 0.03;
+      for (let i = 0; i < count; i++) {
+        const from = g.angle(i / count) - (i === 0 ? cap : 0);
+        const to = g.angle((i + 1) / count) + (i === count - 1 ? cap : 0.012);
+        const [ax, ay] = g.point(from);
+        const [bx, by] = g.point(to);
+        group.append(
+          svgEl('path', {
+            d: `M ${ax} ${ay} A ${g.r} ${g.r} 0 0 1 ${bx} ${by}`,
+            fill: 'none',
+            stroke: colorAt(colors, (i + 0.5) / count),
+            'stroke-width': stroke + 2,
+          })
+        );
+      }
+      return group;
+    };
+    const masked = (name, shape, opacity) => {
+      const mask = svgEl('mask', { id: `${this._id}-${name}`, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width, height });
+      mask.append(shape);
+      defs.append(mask);
+      const group = pieces();
+      group.setAttribute('mask', `url(#${this._id}-${name})`);
+      group.setAttribute('opacity', opacity);
+      return group;
+    };
+    svg.append(
+      masked('track', svgEl('path', { class: 'arc', d: g.d(), stroke: '#fff', 'stroke-width': stroke }), 0.18),
+      masked('lit', this._litPath(g, { stroke: '#fff', 'stroke-width': stroke }), 1)
+    );
+
+    // The readouts go in the ring when it is wide enough, and the name goes
+    // in the opening at the bottom.
+    const inside = 2 * g.r - stroke >= 84;
+    this._values.classList.toggle('below', !inside);
+    this._values.style.top = inside ? `${Math.round(g.cy + 4)}px` : '';
+    this._name.style.marginTop = inside ? `${Math.round(-(stroke / 2 + 2) - 9)}px` : '';
+    this._name.style.maxWidth = inside ? `${Math.round(2 * g.r * Math.sin(Math.PI / 3) - stroke - 8)}px` : '';
+    return height;
   }
 
   _locale() {
@@ -539,16 +920,41 @@ class ArcGaugeCard extends HTMLElement {
     const unit = config.unit ?? stateObj?.attributes.unit_of_measurement ?? '';
     const text = (v, decimals) => (Number.isNaN(v) ? UNAVAILABLE : this._format(v, decimals));
 
-    this._pill.textContent = config.name || stateObj?.attributes.friendly_name || config.entity;
+    this._name.textContent = config.name || stateObj?.attributes.friendly_name || config.entity;
     this._card.classList.toggle('unavailable', !available);
 
-    const fraction = available ? clamp((value - config.min) / (config.max - config.min), 0, 1) : 0.5;
+    const range = config.max - config.min;
+    const fraction = available ? clamp((value - config.min) / range, 0, 1) : 0.5;
     this._card.style.setProperty('--agc-color', colorAt(config.colors, fraction));
-    if (this._pointer && this._angleOf) {
-      const angle = this._angleOf(config.min + fraction * (config.max - config.min));
-      this._pointer.style.transform = `rotate(${(angle * 180) / Math.PI}deg)`;
+    if (this._pointer) {
+      this._pointer.style.transform = `rotate(${((2 * fraction - 1) * this._half * 180) / Math.PI}deg)`;
+    }
+    // A signed scale lights up from zero, not from the left end.
+    const origin = config.min < 0 && config.max > 0 ? -config.min / range : 0;
+    const from = Math.min(origin, fraction);
+    const to = Math.max(origin, fraction);
+    for (const { el, length } of this._lit) {
+      el.style.strokeDasharray = `${(to - from) * length} ${length * 2}`;
+      el.style.strokeDashoffset = `${-from * length}`;
+    }
+    for (const segment of this._segments ?? []) {
+      const on = available && segment.fraction >= from - 1e-9 && segment.fraction <= to + 1e-9;
+      segment.el.classList.toggle('on', on);
+      segment.el.style.stroke = on ? segment.color : '';
     }
 
+    this._values.classList.toggle('split', Boolean(config.split));
+    if (config.split && COMPACT.includes(config.style)) {
+      // One readout: the size of the value, with an icon for its direction.
+      this._values.classList.add('single');
+      this._setReadout(this._primary, {
+        text: text(available ? Math.abs(value) : NaN, config.decimals ?? 0),
+        unit,
+        icon: value > 0 ? 'mdi:transmission-tower-import' : value < 0 ? 'mdi:transmission-tower-export' : null,
+      });
+      this._setReadout(this._secondary, { text: '', hidden: true });
+      return;
+    }
     if (config.split) {
       this._values.classList.remove('single');
       this._setReadout(this._primary, {
@@ -584,7 +990,7 @@ if (!customElements.get('arc-gauge-card')) {
   window.customCards.push({
     type: 'arc-gauge-card',
     name: 'Arc Gauge Card',
-    description: 'Shallow arc gauge with a needle, two readouts and a name pill.',
+    description: 'Arc gauge with six styles, one or two readouts and a name.',
     preview: true,
     documentationURL: 'https://github.com/straybiker/arc-gauge-card',
   });
