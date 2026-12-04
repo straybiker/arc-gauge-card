@@ -23,7 +23,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.1.0';
+const CARD_VERSION = '1.1.1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
@@ -321,7 +321,7 @@ class ArcGaugeCard extends HTMLElement {
   // Home Assistant renders this schema as the visual editor. A label left
   // undefined falls back to HA's own translated label for that field name.
   static getConfigForm() {
-    const decimals = { name: 'decimals', selector: { number: { mode: 'box', min: 0, max: 3, step: 1 } } };
+    const decimals = { name: 'decimals', selector: { number: { mode: 'box', min: 0, max: 4, step: 1 } } };
     return {
       schema: [
         { name: 'entity', required: true, selector: { entity: { domain: ['sensor', 'number', 'input_number'] } } },

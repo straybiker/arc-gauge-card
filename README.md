@@ -52,7 +52,7 @@ The Marketplace adds the dashboard resource for you.
 1. Download `arc-gauge-card.js` from the [latest release](https://github.com/straybiker/arc-gauge-card/releases/latest), or from the `dist` folder.
 2. Copy the file to `/config/www/arc-gauge-card.js`.
 3. Go to **Settings > Dashboards**, select the three dots, then **Resources**.
-4. Add the URL `/local/arc-gauge-card.js?v=1.1.0` with the type **JavaScript module**.
+4. Add the URL `/local/arc-gauge-card.js?v=1.1.1` with the type **JavaScript module**.
 5. Reload the browser page.
 
 Home Assistant caches files in `/local/` for 31 days. After each manual update, change the number after `?v=`. If you do not, browsers keep the old file.
@@ -250,7 +250,7 @@ The card reads these theme variables: `--primary-text-color`, `--secondary-text-
 | "max must be greater than min" | Set `max` to a value above `min`. |
 | "style must be one of" | Use one of the style names in [Styles](#styles). |
 
-The browser console shows the loaded version: `ARC-GAUGE-CARD 1.1.0`.
+The browser console shows the loaded version: `ARC-GAUGE-CARD 1.1.1`.
 
 Tested with Home Assistant 2026.11.
 
