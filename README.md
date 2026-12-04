@@ -1,3 +1,7 @@
+<!-- ha-marketplace:exclude-start -->
+<p align="center"><img src="images/logo@2x.png" alt="Arc Gauge Card logo" width="250"></p>
+<!-- ha-marketplace:exclude-end -->
+
 # Arc Gauge Card
 
 A dashboard card for Home Assistant. It shows a numeric entity on an arc, with one or two readouts and a name. You can select one of six styles.
@@ -273,6 +277,8 @@ To make a release:
 3. Publish a GitHub release with a tag that is equal to `CARD_VERSION`, for example `1.1.0`.
 
 The Validate workflow runs the HACS repository checks and compares the tag with `CARD_VERSION`.
+
+`tools/make_icons.py` draws the icon and the logo in the `images` folder. It needs Pillow.
 
 Issues and pull requests are welcome.
 <!-- ha-marketplace:exclude-end -->
