@@ -4,7 +4,7 @@
 
 # Arc Gauge Card
 
-A dashboard card for Home Assistant. It shows a numeric entity on an arc, with one or two readouts and a name. You can select one of six styles.
+A dashboard card for Home Assistant. It shows a numeric entity on an arc, with one or two readouts and a name. You can select one of seven styles.
 
 ![Five arc gauges in a row, dark theme](images/dark.png)
 
@@ -16,11 +16,11 @@ A dashboard card for Home Assistant. It shows a numeric entity on an arc, with o
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 <!-- ha-marketplace:exclude-end -->
 
-![The six styles of the card](images/styles.png)
+![The seven styles of the card](images/styles.png)
 
 ## Features
 
-- Six styles: needle, fill, segments, slim needle, glow line and ring.
+- Seven styles: needle, fill, segments, slim needle, glow line, ring and band.
 - A second readout with the main value, for example energy today with power.
 - A split mode for signed values, for example grid import and export.
 - An arc gradient with any number of colour stops. The pointer and the glow take the colour at the value.
@@ -56,7 +56,7 @@ The Marketplace adds the dashboard resource for you.
 1. Download `arc-gauge-card.js` from the [latest release](https://github.com/straybiker/arc-gauge-card/releases/latest), or from the `dist` folder.
 2. Copy the file to `/config/www/arc-gauge-card.js`.
 3. Go to **Settings > Dashboards**, select the three dots, then **Resources**.
-4. Add the URL `/local/arc-gauge-card.js?v=1.1.1` with the type **JavaScript module**.
+4. Add the URL `/local/arc-gauge-card.js?v=1.2.0` with the type **JavaScript module**.
 5. Reload the browser page.
 
 Home Assistant caches files in `/local/` for 31 days. After each manual update, change the number after `?v=`. If you do not, browsers keep the old file.
@@ -112,10 +112,11 @@ Options of `secondary`:
 | `slim` | The layout of `needle`, with a hairline needle and fewer marks. |
 | `glow` | A thin lit line with a band of light below it and a bright dot at the value. |
 | `ring` | A 240 degree ring with the readouts in the middle. |
+| `band` | A band with ticks between two coloured lines. A line in the band trails the needle, and a glow follows the needle below the band. A scale number grows when the needle comes near. |
 
-The styles `fill`, `segments`, `glow` and `ring` are lower than `needle` and `slim`. They show the second readout below the main value, and only the two end values of the scale.
+The styles `fill`, `segments`, `glow`, `ring` and `band` show the second readout below the main value. The first four are lower than `needle` and `slim`, and show only the two end values of the scale.
 
-On a scale that has negative and positive values, these four styles light up the arc from zero to the value.
+On a scale that has negative and positive values, these five styles light up the arc from zero to the value.
 
 ```yaml
 type: custom:arc-gauge-card
@@ -238,6 +239,7 @@ In a sections view the card takes 6 columns and 3 rows by default. The minimum i
 - A value below `min` or above `max` puts the pointer at the end of the arc. The readout shows the real value.
 - If the entity is unavailable or its state is not a number, the readout shows `—` and the pointer fades.
 - Numbers follow the number format of your Home Assistant user profile.
+- The pointer moves in 0.2 to 0.9 seconds. The time follows the size of the step, and a step of about one pixel has no animation.
 - The gauge does not animate when the operating system asks for reduced motion.
 
 ### Theme
@@ -254,7 +256,7 @@ The card reads these theme variables: `--primary-text-color`, `--secondary-text-
 | "max must be greater than min" | Set `max` to a value above `min`. |
 | "style must be one of" | Use one of the style names in [Styles](#styles). |
 
-The browser console shows the loaded version: `ARC-GAUGE-CARD 1.1.1`.
+The browser console shows the loaded version: `ARC-GAUGE-CARD 1.2.0`.
 
 Tested with Home Assistant 2026.11.
 

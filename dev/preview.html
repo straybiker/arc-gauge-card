@@ -95,7 +95,7 @@
   const picked = params.get('cards')
     ? params.get('cards').split(',').map((i) => configs[Number(i)]).filter(Boolean)
     : configs;
-  const ALL_STYLES = ['needle', 'fill', 'segments', 'slim', 'glow', 'ring'];
+  const ALL_STYLES = ['needle', 'fill', 'segments', 'slim', 'glow', 'ring', 'band'];
   const styleParam = params.get('style');
   const styles = !styleParam ? [undefined] : styleParam === 'all' ? ALL_STYLES : styleParam.split(',');
   for (const style of styles) {

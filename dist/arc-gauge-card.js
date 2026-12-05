@@ -1,10 +1,10 @@
 /*
- * Arc Gauge Card: an arc gauge with six styles, one or two readouts and a name.
+ * Arc Gauge Card: an arc gauge with seven styles, one or two readouts and a name.
  *
  *   type: custom:arc-gauge-card
  *   entity: sensor.power              # required, numeric state
  *   name: House                       # default: friendly name
- *   style: needle                     # needle, fill, segments, slim, glow, ring
+ *   style: needle                     # needle, fill, segments, slim, glow, ring, band
  *   min: 0
  *   max: 8000
  *   unit: W                           # default: unit of the entity
@@ -23,7 +23,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.1.1';
+const CARD_VERSION = '1.2.0';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
@@ -37,10 +37,11 @@ const STYLE_LABELS = {
   slim: 'Slim needle',
   glow: 'Glow line',
   ring: 'Ring',
+  band: 'Band',
 };
 const STYLES = Object.keys(STYLE_LABELS);
 // Styles that show the readouts one below the other, in the bow of the arc.
-const COMPACT = ['fill', 'segments', 'glow', 'ring'];
+const COMPACT = ['fill', 'segments', 'glow', 'ring', 'band'];
 const EDITOR_LABELS = {
   style: 'Style',
   min: 'Minimum',
@@ -124,6 +125,8 @@ const STYLE = `
   }
   ha-card {
     --agc-color: var(--primary-color);
+    /* _update sets the time of a transition from the size of the step. */
+    --agc-time: 0.9s;
     --agc-surface: var(--ha-card-background, var(--card-background-color, #fff));
     flex: 1 1 auto;
     display: flex;
@@ -141,25 +144,48 @@ const STYLE = `
   .arc.dim { stroke: var(--primary-text-color); opacity: 0.14; }
   .arc.soft { opacity: 0.5; filter: blur(5px); }
   .arc.band { stroke-linecap: butt; filter: blur(5px); }
+  .arc.flat { stroke-linecap: butt; }
+  /* The plate darkens a dark card only. Light text means a dark card, so the
+     lightness of the text colour sets how strong the plate is. */
+  .arc.plate {
+    stroke: oklch(from var(--primary-text-color) 0 0 0 / clamp(0, (l - 0.6) * 0.7, 0.18));
+    stroke-linecap: butt;
+  }
+  .arc.haze { opacity: 0.45; filter: blur(2.5px); }
+  .arc.rail { stroke: var(--primary-text-color); stroke-linecap: butt; opacity: 0.6; }
+  .grow {
+    fill: var(--primary-text-color);
+    paint-order: stroke;
+    stroke: color-mix(in srgb, var(--agc-surface) 55%, transparent);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    /* The numbers grow by scale: a change of font size needs a text layout
+       on each frame of the transition. */
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform calc(var(--agc-time) * 0.6) cubic-bezier(0.3, 0.1, 0.2, 1),
+      opacity calc(var(--agc-time) * 0.6);
+  }
   .lit {
-    transition: stroke-dasharray 0.9s cubic-bezier(0.3, 0.1, 0.2, 1),
-      stroke-dashoffset 0.9s cubic-bezier(0.3, 0.1, 0.2, 1), opacity 0.3s;
+    transition: stroke-dasharray var(--agc-time) cubic-bezier(0.3, 0.1, 0.2, 1),
+      stroke-dashoffset var(--agc-time) cubic-bezier(0.3, 0.1, 0.2, 1), opacity 0.3s;
   }
   .tick { stroke: var(--primary-text-color); stroke-linecap: round; }
   .tick.minor { opacity: 0.4; }
   .tick.major { opacity: 0.9; }
   .tick.faint { opacity: 0.22; }
   .tick.soft { opacity: 0.5; }
+  .tick.mid { opacity: 0.7; }
   .label { fill: var(--primary-text-color); opacity: 0.85; }
   .scale { fill: var(--secondary-text-color); }
   .seg { stroke: var(--primary-text-color); stroke-linecap: round; opacity: 0.14; transition: opacity 0.4s; }
   .seg.on { opacity: 1; }
-  .marker { stroke: var(--agc-color); stroke-linecap: round; transition: stroke 0.9s; }
-  .knob { fill: var(--agc-color); stroke: var(--agc-surface); transition: fill 0.9s; }
+  .marker { stroke: var(--agc-color); stroke-linecap: round; }
+  .knob { fill: var(--agc-color); stroke: var(--agc-surface); }
   .dot { fill: var(--primary-text-color); stroke: var(--agc-surface); }
   .ink { fill: var(--primary-text-color); }
-  .spot { fill: var(--agc-color); opacity: 0.55; filter: blur(4px); transition: fill 0.9s; }
-  .pointer { transition: transform 0.9s cubic-bezier(0.3, 0.1, 0.2, 1), opacity 0.3s; }
+  .spot { fill: var(--agc-color); opacity: 0.55; filter: blur(4px); }
+  .pointer { transition: transform var(--agc-time) cubic-bezier(0.3, 0.1, 0.2, 1), opacity 0.3s; }
   .needle { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--primary-text-color) 25%, transparent)); }
   .needle polygon { fill: var(--primary-text-color); }
   .needle .shade { opacity: 0.55; }
@@ -219,7 +245,6 @@ const STYLE = `
     font-size: clamp(9px, 3.9cqw, 15px);
     font-weight: 500;
     letter-spacing: 0.02em;
-    transition: background 0.9s, border-color 0.9s;
   }
 
   /* Too narrow for two readouts side by side: stack them. */
@@ -272,14 +297,14 @@ const STYLE = `
   }
   .style-fill .name { margin-bottom: 6px; padding: 0 2px; text-align: left; color: var(--secondary-text-color); }
   /* Pinned to the bottom, so names line up across cards of one row. */
-  .style-segments .name, .style-glow .name { margin-top: auto; padding-top: 8px; opacity: 0.85; }
+  .style-segments .name, .style-glow .name, .style-band .name { margin-top: auto; padding-top: 8px; opacity: 0.85; }
   .style-ring .name { align-self: center; max-width: 100%; opacity: 0.85; }
   .style-ring .values { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
   .style-ring .values.below { position: static; transform: none; margin-top: 2px; }
   .style-ring .value.primary { font-size: clamp(11px, 12cqw, 25px); }
 
   @media (prefers-reduced-motion: reduce) {
-    .pointer, .pill, .lit, .seg, .marker, .knob, .spot { transition: none; }
+    .pointer, .lit, .seg, .grow { transition: none; }
   }
 `;
 
@@ -293,7 +318,7 @@ const GAUGE = '<svg aria-hidden="true"></svg>';
 function template(style) {
   let body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="pill-row"><span class="pill"></span></div>`;
   if (style === 'fill') body = `<div class="name"></div><div class="gauge">${GAUGE}</div>${VALUES}`;
-  if (style === 'segments' || style === 'glow') body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="name"></div>`;
+  if (['segments', 'glow', 'band'].includes(style)) body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="name"></div>`;
   if (style === 'ring') body = `<div class="gauge">${GAUGE}${VALUES}</div><div class="name"></div>`;
   const compact = COMPACT.includes(style) ? ' compact' : '';
   return `<style>${STYLE}</style><ha-card class="style-${style}${compact}">${body}</ha-card>`;
@@ -425,9 +450,12 @@ class ArcGaugeCard extends HTMLElement {
     this._primary = root.querySelector('.primary');
     this._secondary = root.querySelector('.secondary');
     this._name = root.querySelector('.name, .pill');
-    this._pointer = null;
+    this._pointers = [];
     this._lit = [];
     this._segments = null;
+    this._labels = null;
+    this._fades = null;
+    this._shown = null;
     this._width = 0;
 
     this._card.addEventListener('click', () => this._moreInfo(this._config.entity));
@@ -453,9 +481,12 @@ class ArcGaugeCard extends HTMLElement {
     const width = Math.floor(this._gauge.clientWidth);
     if (!width || width === this._width) return;
     this._width = width;
-    this._pointer = null;
+    this._pointers = [];
     this._lit = [];
     this._segments = null;
+    this._labels = null;
+    this._fades = null;
+    this._shown = null;
 
     const svg = this._svg;
     svg.replaceChildren();
@@ -468,6 +499,7 @@ class ArcGaugeCard extends HTMLElement {
       slim: this._drawSlim,
       glow: this._drawGlow,
       ring: this._drawRing,
+      band: this._drawBand,
     }[this._config.style];
     const height = draw.call(this, svg, defs, width);
     svg.setAttribute('width', width);
@@ -515,9 +547,9 @@ class ArcGaugeCard extends HTMLElement {
   // follow a bell curve: a linear fade shows a visible edge. The clip keeps
   // the light below the arc line. It is a circle around the pivot, so it keeps
   // its shape when the pointer group rotates.
-  _glow(defs, cx, cy, clipRadius) {
+  _glow(defs, cx, cy, clipRadius, stops = [[0, 0.55], [0.2, 0.4], [0.4, 0.22], [0.6, 0.09], [0.8, 0.02], [1, 0]]) {
     const glow = svgEl('radialGradient', { id: `${this._id}-glow`, class: 'glow' });
-    [[0, 0.55], [0.2, 0.4], [0.4, 0.22], [0.6, 0.09], [0.8, 0.02], [1, 0]].forEach(([offset, opacity]) =>
+    stops.forEach(([offset, opacity]) =>
       glow.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
     );
     const clip = svgEl('clipPath', { id: `${this._id}-clip` });
@@ -526,11 +558,21 @@ class ArcGaugeCard extends HTMLElement {
     return { fill: `url(#${this._id}-glow)`, 'clip-path': `url(#${this._id}-clip)` };
   }
 
+  // A tapered needle that points up, in a light and a shaded half.
+  _needle(cx, tipY, baseY, half) {
+    const needle = svgEl('g', { class: 'needle' });
+    needle.append(
+      svgEl('polygon', { points: `${cx},${tipY} ${cx},${baseY} ${cx - half},${baseY}` }),
+      svgEl('polygon', { class: 'shade', points: `${cx},${tipY} ${cx + half},${baseY} ${cx},${baseY}` })
+    );
+    return needle;
+  }
+
   // A group that _update rotates around the pivot to the value.
   _makePointer(cx, cy) {
     const pointer = svgEl('g', { class: 'pointer' });
     pointer.style.transformOrigin = `${cx}px ${cy}px`;
-    this._pointer = pointer;
+    this._pointers.push(pointer);
     return pointer;
   }
 
@@ -648,11 +690,7 @@ class ArcGaugeCard extends HTMLElement {
     const baseY = cy - radius + needleLength;
     const half = clamp(width * 0.017, 2, 6.5);
     const glowHalf = clamp(width * 0.12, 8, 34);
-    const needle = svgEl('g', { class: 'needle' });
-    needle.append(
-      svgEl('polygon', { points: `${cx},${tipY} ${cx},${baseY} ${cx - half},${baseY}` }),
-      svgEl('polygon', { class: 'shade', points: `${cx},${tipY} ${cx + half},${baseY} ${cx},${baseY}` })
-    );
+    const needle = this._needle(cx, tipY, baseY, half);
     pointer.append(
       // Centred on the arc, so the clip leaves the lower half: narrow, and
       // longest along the needle.
@@ -870,6 +908,167 @@ class ArcGaugeCard extends HTMLElement {
     return height;
   }
 
+  // A band in two strips between two coloured lines: ticks in the outer
+  // strip, and a soft glow in the inner strip. A line between the strips
+  // trails the needle: faint at the start, bright at the needle. The needle
+  // of the needle style crosses the band, and a wide glow follows it below
+  // the band. The scale numbers grow when the needle comes near.
+  _drawBand(svg, defs, width) {
+    const { min, max } = this._config;
+    const band = clamp(width * 0.12, 8, 26);
+    const labelMode = width >= 130 ? 'full' : width >= 90 ? 'ends' : 'none';
+    const size = clamp(width * 0.055, 8, 11);
+    const grown = size * 1.7;
+    const g = this._arc(width, { side: labelMode === 'none' ? band + 6 : 28, top: band / 2 + 6 });
+    const outer = g.r + band / 2;
+    // The trail runs where the two strips meet.
+    const middle = outer - band * 0.48;
+    const inner = outer - band;
+    const line = clamp(width * 0.014, 2, 3);
+    // The needle reaches past the numbers, into the dial.
+    const needleLength = clamp(width * 0.3, 18, 84);
+    const labelRadius = inner - 4 - grown / 2;
+    const lowest = Math.min(outer - needleLength, labelMode === 'none' ? inner : labelRadius - grown / 2);
+    const height = Math.ceil(g.cy - lowest * Math.cos(g.half) + 3);
+    const paint = this._gradient(defs, g.cx - outer * Math.sin(g.half), g.cx + outer * Math.sin(g.half));
+    const grey = (level) => `rgb(${Math.round(level * 255)}, ${Math.round(level * 255)}, ${Math.round(level * 255)})`;
+    const corners = (...angles) =>
+      [[g.cx, g.cy], ...angles.map((angle) => g.point(angle, g.r * 2))].map((c) => c.join(',')).join(' ');
+    const masked = (name, ...shapes) => {
+      const mask = svgEl('mask', {
+        id: `${this._id}-${name}`, maskUnits: 'userSpaceOnUse', x: -width, y: -width, width: width * 3, height: width * 3,
+      });
+      mask.append(...shapes);
+      defs.append(mask);
+      return svgEl('g', { mask: `url(#${this._id}-${name})` });
+    };
+    // A group that fades out over the last `soft` radians at each end of the
+    // band. The ramp is straight across the band at `radius`, and eased, so
+    // it shows no line where it starts.
+    const fadedEnds = (name, soft, radius) => {
+      const shapes = [svgEl('polygon', { points: corners(soft - g.half, 0, g.half - soft), fill: '#fff' })];
+      for (const side of [-1, 1]) {
+        const [x1, y1] = g.point(side * (g.half - soft), radius);
+        const [x2, y2] = g.point(side * g.half, radius);
+        const id = `${this._id}-${name}${side}`;
+        const ease = svgEl('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 });
+        [[0, 1], [0.25, 0.84], [0.5, 0.5], [0.75, 0.16], [1, 0]].forEach(([offset, level]) =>
+          ease.append(svgEl('stop', { offset, 'stop-color': grey(level) }))
+        );
+        defs.append(ease);
+        shapes.push(svgEl('polygon', { points: corners(side * (g.half - soft), side * g.half), fill: `url(#${id})` }));
+      }
+      return masked(name, ...shapes);
+    };
+
+    // The glow at the needle is a soft spot below the band. It turns with the
+    // needle. The clip and the mask do not turn: the clip keeps the glow off
+    // the band, and the mask fades it out toward the two ends.
+    const light = this._glow(defs, g.cx, g.cy, inner, [[0, 0.36], [0.2, 0.29], [0.4, 0.19], [0.6, 0.1], [0.8, 0.035], [1, 0]]);
+    const depth = clamp(width * 0.44, 18, 90);
+    const spot = this._makePointer(g.cx, g.cy);
+    spot.append(
+      svgEl('ellipse', { cx: g.cx, cy: g.cy - inner, rx: clamp(width * 0.37, 18, 82), ry: depth, fill: light.fill })
+    );
+    const faded = fadedEnds('spot', (24 * Math.PI) / 180, inner - depth / 2);
+    faded.append(spot);
+    const glow = svgEl('g', { 'clip-path': light['clip-path'] });
+    glow.append(faded);
+
+    // The inner strip glows in the arc colours. It is dark below the ticks and
+    // brightest at its inner edge, where a thin line closes the band.
+    const ramp = svgEl('radialGradient', {
+      id: `${this._id}-ramp`, gradientUnits: 'userSpaceOnUse', cx: g.cx, cy: g.cy, r: middle,
+    });
+    [[inner, 0.8], [inner + (middle - inner) * 0.3, 0.5], [inner + (middle - inner) * 0.65, 0.2], [middle, 0]].forEach(
+      ([radius, level]) => ramp.append(svgEl('stop', { offset: radius / middle, 'stop-color': grey(level) }))
+    );
+    defs.append(ramp);
+    const strip = masked('fall', svgEl('circle', { cx: g.cx, cy: g.cy, r: middle, fill: `url(#${this._id}-ramp)` }));
+    strip.setAttribute('opacity', 0.4);
+    strip.append(
+      svgEl('path', { class: 'arc flat', d: g.d((middle + inner) / 2), stroke: paint, 'stroke-width': middle - inner })
+    );
+    // The plate lies under both strips, so the glow rises from it with no
+    // edge. The plate and the strip fade out at the two ends of the band.
+    const body = fadedEnds('body', (6 * Math.PI) / 180, g.r);
+    body.append(svgEl('path', { class: 'arc plate', d: g.d((outer + inner) / 2), 'stroke-width': outer - inner }), strip);
+
+    // Each line has a blurred copy below it, for a soft edge.
+    svg.append(
+      glow,
+      body,
+      svgEl('path', { class: 'arc haze', d: g.d(outer), stroke: paint, 'stroke-width': line * 2.3 }),
+      svgEl('path', { class: 'arc', d: g.d(outer), stroke: paint, 'stroke-width': line * 0.95 }),
+      svgEl('path', { class: 'arc haze', d: g.d(inner), stroke: paint, 'stroke-width': 4 }),
+      svgEl('path', { class: 'arc', d: g.d(inner), stroke: paint, 'stroke-width': 1, opacity: 0.75 })
+    );
+
+    // The ticks hang from the outer edge.
+    const maxLabels = width >= 250 ? 6 : width >= 170 ? 4 : 3;
+    const { major, minor } = tickSteps(min, max, maxLabels);
+    const isMajor = (value) => Math.abs(value / major - Math.round(value / major)) < 1e-6;
+    const tickStart = outer - line / 2 - 1.5;
+    const room = tickStart - middle - 2;
+    // A hairline joins the ticks.
+    svg.append(svgEl('path', { class: 'arc rail', d: g.d(tickStart), 'stroke-width': 0.75 }));
+    for (let n = Math.ceil(min / minor - 1e-9); n * minor <= max + 1e-9; n++) {
+      const value = n * minor;
+      const big = isMajor(value);
+      const angle = g.angle((value - min) / (max - min));
+      const [ax, ay] = g.point(angle, tickStart);
+      const [bx, by] = g.point(angle, tickStart - room * (big ? 0.85 : 0.45));
+      svg.append(
+        svgEl('line', { class: `tick ${big ? 'mid' : 'faint'}`, x1: ax, y1: ay, x2: bx, y2: by, 'stroke-width': big ? 1.2 : 1 })
+      );
+    }
+
+    // The trail fades along the arc. On a shallow arc a horizontal gradient
+    // does that: _update puts its start at zero and its end at the needle.
+    const fade = svgEl('linearGradient', {
+      id: `${this._id}-trail`, class: 'light', gradientUnits: 'userSpaceOnUse', y1: 0, y2: 0,
+    });
+    [[0, 0], [0.5, 0.4], [1, 1]].forEach(([offset, opacity]) =>
+      fade.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
+    );
+    defs.append(fade);
+    this._fades = [{ el: fade, cx: g.cx, radius: middle }];
+    const trail = clamp(width * 0.0192, 2, 3.6);
+    svg.append(
+      this._litPath(g, { class: 'arc lit flat haze', stroke: `url(#${this._id}-trail)`, 'stroke-width': trail * 2.4 }, middle),
+      this._litPath(g, { class: 'arc lit flat', stroke: `url(#${this._id}-trail)`, 'stroke-width': trail * 0.8 }, middle)
+    );
+
+    const pointer = this._makePointer(g.cx, g.cy);
+    pointer.append(
+      this._needle(g.cx, g.cy - outer - 2, g.cy - outer + needleLength, clamp(width * 0.017, 2, 6.5))
+    );
+    svg.append(pointer);
+
+    // The numbers go on top of the needle. Their soft outline keeps them
+    // readable where the needle passes.
+    const values = [];
+    if (labelMode === 'ends') {
+      values.push(min, max);
+      if (min < 0 && max > 0) values.push(0);
+    } else if (labelMode === 'full') {
+      for (let n = Math.ceil(min / major - 1e-9); n * major <= max + 1e-9; n++) values.push(n * major);
+    }
+    // The distance, as a part of the scale, at which a number starts to grow.
+    const near = labelMode === 'full' ? major / (max - min) : 0.4;
+    this._labels = [];
+    for (const value of values) {
+      const fraction = (value - min) / (max - min);
+      const [lx, ly] = g.point(g.angle(fraction), labelRadius);
+      const el = svgEl('text', { class: 'grow', x: lx, y: ly, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+      el.textContent = shortNumber(value);
+      el.style.fontSize = `${size}px`;
+      this._labels.push({ el, fraction, size, reach: near });
+      svg.append(el);
+    }
+    return height;
+  }
+
   _locale() {
     const locale = this._hass?.locale;
     switch (locale?.number_format) {
@@ -915,6 +1114,16 @@ class ArcGaugeCard extends HTMLElement {
     if (!this._card || !this._config) return;
     const config = this._config;
     const stateObj = this._hass?.states[config.entity];
+    // Home Assistant also sends a state again when only its time stamp is new.
+    // Nothing that the card shows is different then, so there is nothing to do.
+    const second = this._hass?.states[config.secondary?.entity];
+    const locale = this._hass?.locale;
+    const shown = JSON.stringify([
+      stateObj?.state, stateObj?.attributes.unit_of_measurement, stateObj?.attributes.friendly_name,
+      second?.state, second?.attributes.unit_of_measurement, locale?.language, locale?.number_format,
+    ]);
+    if (shown === this._shown) return;
+    this._shown = shown;
     const value = this._number(config.entity);
     const available = !Number.isNaN(value);
     const unit = config.unit ?? stateObj?.attributes.unit_of_measurement ?? '';
@@ -926,8 +1135,26 @@ class ArcGaugeCard extends HTMLElement {
     const range = config.max - config.min;
     const fraction = available ? clamp((value - config.min) / range, 0, 1) : 0.5;
     this._card.style.setProperty('--agc-color', colorAt(config.colors, fraction));
-    if (this._pointer) {
-      this._pointer.style.transform = `rotate(${((2 * fraction - 1) * this._half * 180) / Math.PI}deg)`;
+    // A transition costs main-thread frames for as long as it runs. A small
+    // step gets a short one. A step of about one pixel gets none.
+    const step = this._fraction === undefined ? 1 : Math.abs(fraction - this._fraction);
+    this._fraction = fraction;
+    if (step > 0) {
+      const time = step < 0.006 ? 0 : 0.2 + 0.7 * Math.min(1, step / 0.25);
+      this._card.style.setProperty('--agc-time', `${time.toFixed(2)}s`);
+    }
+    for (const pointer of this._pointers) {
+      pointer.style.transform = `rotate(${((2 * fraction - 1) * this._half * 180) / Math.PI}deg)`;
+    }
+    // A scale number grows when the needle comes near it.
+    for (const label of this._labels ?? []) {
+      const near = available ? clamp(1 - Math.abs(label.fraction - fraction) / label.reach, 0, 1) : 0;
+      // Each change starts a transition, and a small change is not visible.
+      if (label.near !== undefined && Math.abs(near - label.near) < 0.04 && near > 0 && near < 1) continue;
+      label.near = near;
+      label.el.style.transform = `scale(${(1 + 0.7 * near).toFixed(3)})`;
+      label.el.style.opacity = (0.5 + 0.5 * near).toFixed(2);
+      label.el.style.fontWeight = near > 0.5 ? 600 : 400;
     }
     // A signed scale lights up from zero, not from the left end.
     const origin = config.min < 0 && config.max > 0 ? -config.min / range : 0;
@@ -936,6 +1163,12 @@ class ArcGaugeCard extends HTMLElement {
     for (const { el, length } of this._lit) {
       el.style.strokeDasharray = `${(to - from) * length} ${length * 2}`;
       el.style.strokeDashoffset = `${-from * length}`;
+    }
+    // The fade of the trail runs from zero to the needle.
+    for (const fade of this._fades ?? []) {
+      const x = (f) => fade.cx + fade.radius * Math.sin((2 * f - 1) * this._half);
+      fade.el.setAttribute('x1', x(origin));
+      fade.el.setAttribute('x2', x(fraction));
     }
     for (const segment of this._segments ?? []) {
       const on = available && segment.fraction >= from - 1e-9 && segment.fraction <= to + 1e-9;
@@ -990,7 +1223,7 @@ if (!customElements.get('arc-gauge-card')) {
   window.customCards.push({
     type: 'arc-gauge-card',
     name: 'Arc Gauge Card',
-    description: 'Arc gauge with six styles, one or two readouts and a name.',
+    description: 'Arc gauge with seven styles, one or two readouts and a name.',
     preview: true,
     documentationURL: 'https://github.com/straybiker/arc-gauge-card',
   });
