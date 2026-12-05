@@ -12,6 +12,8 @@
   width  row width in px, one value or a comma-separated list
   cards  indexes of the demo configs to show
   style  one style, a comma-separated list, or "all"
+  name_position  top | bottom, for all cards
+  name_style     box | plain, for all cards
 -->
 <style>
   body { margin: 0; padding: 16px; font-family: Roboto, "Segoe UI", sans-serif; }
@@ -98,6 +100,8 @@
   const ALL_STYLES = ['needle', 'fill', 'segments', 'slim', 'glow', 'ring', 'band'];
   const styleParam = params.get('style');
   const styles = !styleParam ? [undefined] : styleParam === 'all' ? ALL_STYLES : styleParam.split(',');
+  const extra = {};
+  for (const key of ['name_position', 'name_style']) if (params.get(key)) extra[key] = params.get(key);
   for (const style of styles) {
     for (const width of widths) {
       if (styles.length > 1) {
@@ -112,7 +116,7 @@
         const wrap = document.createElement('div');
         wrap.className = 'hui-card';
         const el = document.createElement('arc-gauge-card');
-        el.setConfig(style ? { ...config, style } : config);
+        el.setConfig(style ? { ...config, ...extra, style } : { ...config, ...extra });
         el.hass = hass;
         wrap.append(el);
         root.append(wrap);

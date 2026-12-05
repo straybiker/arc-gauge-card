@@ -54,7 +54,7 @@ The Marketplace adds the dashboard resource for you.
 1. Download `arc-gauge-card.js` from the [latest release](https://github.com/straybiker/arc-gauge-card/releases/latest), or from the `dist` folder.
 2. Copy the file to `/config/www/arc-gauge-card.js`.
 3. Go to **Settings > Dashboards**, select the three dots, then **Resources**.
-4. Add the URL `/local/arc-gauge-card.js?v=1.2.1` with the type **JavaScript module**.
+4. Add the URL `/local/arc-gauge-card.js?v=1.3.0` with the type **JavaScript module**.
 5. Reload the browser page.
 
 Home Assistant caches files in `/local/` for 31 days. After each manual update, change the number after `?v=`. If you do not, browsers keep the old file.
@@ -83,6 +83,8 @@ A tap on the card opens the more-info dialog of the entity. A tap on the second 
 | `type` | string | Required | `custom:arc-gauge-card` |
 | `entity` | string | Required | An entity with a numeric state. |
 | `name` | string | Friendly name of the entity | The name on the card. |
+| `name_position` | string | `top` for the `fill` style, else `bottom` | The place of the name: `top` (top left) or `bottom`. |
+| `name_style` | string | `box` for the `needle` and `slim` styles, else `plain` | The look of the name: `box` (a coloured box around the name) or `plain` (text only). |
 | `style` | string | `needle` | The look of the gauge. See [Styles](#styles). |
 | `min` | number | `0` | The value at the left end of the arc. |
 | `max` | number | `100` | The value at the right end of the arc. Must be greater than `min`. |
@@ -104,8 +106,8 @@ Options of `secondary`:
 
 | Style | Description |
 | --- | --- |
-| `needle` | A needle below the arc, a label at each major tick, two readouts side by side and a name pill. |
-| `fill` | The arc fills up to the value. A knob shows the value. The name is at the top. |
+| `needle` | A needle below the arc, a label at each major tick, two readouts side by side and the name in a coloured box. |
+| `fill` | The arc fills up to the value. A knob shows the value. The name is at the top left. |
 | `segments` | Separate bars light up to the value. A longer bar shows the value. |
 | `slim` | The layout of `needle`, with a hairline needle and fewer marks. |
 | `glow` | A thin lit line with a band of light below it and a bright dot at the value. |
@@ -253,8 +255,10 @@ The card reads these theme variables: `--primary-text-color`, `--secondary-text-
 | The visual editor shows the YAML editor | `colors` must be a list. `secondary` must be an object with an `entity` key. |
 | "max must be greater than min" | Set `max` to a value above `min`. |
 | "style must be one of" | Use one of the style names in [Styles](#styles). |
+| "name_position must be top or bottom" | Use `top` or `bottom`. |
+| "name_style must be box or plain" | Use `box` or `plain`. |
 
-The browser console shows the loaded version: `ARC-GAUGE-CARD 1.2.1`.
+The browser console shows the loaded version: `ARC-GAUGE-CARD 1.3.0`.
 
 Tested with Home Assistant 2026.11.
 

@@ -4,6 +4,8 @@
  *   type: custom:arc-gauge-card
  *   entity: sensor.power              # required, numeric state
  *   name: House                       # default: friendly name
+ *   name_position: bottom             # top (top left) or bottom
+ *   name_style: box                   # box or plain
  *   style: needle                     # needle, fill, segments, slim, glow, ring, band
  *   min: 0
  *   max: 8000
@@ -23,7 +25,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.2.2';
+const CARD_VERSION = '1.3.0';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
@@ -42,8 +44,22 @@ const STYLE_LABELS = {
 const STYLES = Object.keys(STYLE_LABELS);
 // Styles that show the readouts one below the other, in the bow of the arc.
 const COMPACT = ['fill', 'segments', 'glow', 'ring', 'band'];
+// The place and the look of the name, when the config does not set them.
+const NAME_DEFAULTS = {
+  needle: ['bottom', 'box'],
+  fill: ['top', 'plain'],
+  segments: ['bottom', 'plain'],
+  slim: ['bottom', 'box'],
+  glow: ['bottom', 'plain'],
+  ring: ['bottom', 'plain'],
+  band: ['bottom', 'plain'],
+};
+const NAME_POSITIONS = { top: 'Top left', bottom: 'Bottom' };
+const NAME_STYLES = { box: 'Coloured box', plain: 'Text only' };
 const EDITOR_LABELS = {
   style: 'Style',
+  name_position: 'Name position',
+  name_style: 'Name look',
   min: 'Minimum',
   max: 'Maximum',
   decimals: 'Decimals',
@@ -231,22 +247,46 @@ const STYLE = `
   }
   ha-icon[hidden] { display: none; }
 
-  /* Pinned to the bottom, so pills line up across cards of one row. */
-  .pill-row { display: flex; justify-content: center; margin-top: auto; padding-top: clamp(6px, 3cqw, 14px); }
-  .pill {
+  /* The name is at the top left, or pinned to the bottom, so that names line
+     up across the cards of one row. */
+  .name-row { display: flex; min-width: 0; }
+  .name-row.top { margin-bottom: 6px; padding: 0 2px; }
+  .name-row.bottom { justify-content: center; margin-top: auto; padding-top: 8px; }
+  .style-needle .name-row.bottom, .style-slim .name-row.bottom { padding-top: clamp(6px, 3cqw, 14px); }
+  .style-ring .name-row.bottom { padding-top: 0; }
+  .name {
     box-sizing: border-box;
+    min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding: 0.5em 1em;
+    color: var(--primary-text-color);
+    font-size: clamp(9px, 6.4cqw, 13px);
+    font-weight: 500;
+    line-height: 1.3;
+    opacity: 0.85;
+  }
+  .name-row.top .name:not(.box) { color: var(--secondary-text-color); opacity: 1; }
+  .name.box {
+    padding: 0.3em 0.8em;
     border: 1px solid color-mix(in srgb, var(--agc-color) 55%, transparent);
     border-radius: 0.7em;
     background: color-mix(in srgb, var(--agc-color) 22%, transparent);
-    color: var(--primary-text-color);
+    opacity: 1;
+  }
+  .style-needle .name.box {
+    padding: 0.5em 1em;
     font-size: clamp(9px, 3.9cqw, 15px);
-    font-weight: 500;
+    line-height: normal;
     letter-spacing: 0.02em;
+  }
+  .style-slim .name.box {
+    padding: 0.35em 0.9em;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--agc-color) 16%, transparent);
+    line-height: normal;
   }
 
   /* Too narrow for two readouts side by side: stack them. */
@@ -255,19 +295,12 @@ const STYLE = `
     .value { font-size: clamp(10px, 13.5cqw, 22px); }
     .value.secondary { font-size: clamp(9px, 9cqw, 14px); }
     .unit { font-size: max(0.5em, 8px); }
-    .pill { padding: 0.4em 0.6em; }
+    .style-needle .name.box { padding: 0.4em 0.6em; }
   }
 
   .style-slim .value { font-size: clamp(11px, 10.5cqw, 23px); font-weight: 600; }
   .style-slim .values:not(.split) .value.secondary { font-weight: 400; color: var(--secondary-text-color); }
-  .style-slim .pill {
-    padding: 0.35em 0.9em;
-    border: 0;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--agc-color) 16%, transparent);
-    font-size: clamp(9px, 6.4cqw, 13px);
-    letter-spacing: 0;
-  }
+  .style-needle .values { margin-top: 0; }
 
   /* Compact styles: the main value with the second value below it. */
   .compact .values {
@@ -287,22 +320,8 @@ const STYLE = `
     line-height: 1.3;
   }
   .compact .value.secondary .unit { font-size: 1em; font-weight: 400; }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-align: center;
-    color: var(--primary-text-color);
-    font-size: clamp(9px, 6.4cqw, 13px);
-    font-weight: 500;
-    line-height: 1.3;
-  }
-  .style-fill .name { margin-bottom: 6px; padding: 0 2px; text-align: left; color: var(--secondary-text-color); }
-  /* Pinned to the bottom, so names line up across cards of one row. */
-  .style-segments .name, .style-glow .name, .style-band .name { margin-top: auto; padding-top: 8px; opacity: 0.85; }
-  .style-ring .name { align-self: center; max-width: 100%; opacity: 0.85; }
-  .style-ring .values { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
-  .style-ring .values.below { position: static; transform: none; margin-top: 2px; }
+  .style-ring .values { position: absolute; left: 0; right: 0; }
+  .style-ring .values.below { position: static; margin-top: 2px; }
   .style-ring .value.primary { font-size: clamp(11px, 12cqw, 25px); }
 
   @media (prefers-reduced-motion: reduce) {
@@ -312,16 +331,16 @@ const STYLE = `
 
 const READOUT = (name) => `
   <div class="value ${name}">
-    <ha-icon hidden></ha-icon><span class="num"></span><span class="unit"></span>
+    <ha-icon hidden></ha-icon><span class="num"></span><span class="unit"></span><span class="base"></span>
   </div>`;
 const VALUES = `<div class="values">${READOUT('primary')}${READOUT('secondary')}</div>`;
 const GAUGE = '<svg aria-hidden="true"></svg>';
 
-function template(style) {
-  let body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="pill-row"><span class="pill"></span></div>`;
-  if (style === 'fill') body = `<div class="name"></div><div class="gauge">${GAUGE}</div>${VALUES}`;
-  if (['segments', 'glow', 'band'].includes(style)) body = `<div class="gauge">${GAUGE}</div>${VALUES}<div class="name"></div>`;
-  if (style === 'ring') body = `<div class="gauge">${GAUGE}${VALUES}</div><div class="name"></div>`;
+function template({ style, namePosition, nameStyle }) {
+  const name = `<div class="name-row ${namePosition}"><span class="name${nameStyle === 'box' ? ' box' : ''}"></span></div>`;
+  // The readouts of the ring go inside it.
+  const gauge = style === 'ring' ? `<div class="gauge">${GAUGE}${VALUES}</div>` : `<div class="gauge">${GAUGE}</div>${VALUES}`;
+  const body = namePosition === 'top' ? name + gauge : gauge + name;
   const compact = COMPACT.includes(style) ? ' compact' : '';
   return `<style>${STYLE}</style><ha-card class="style-${style}${compact}">${body}</ha-card>`;
 }
@@ -332,6 +351,8 @@ class ArcGaugeCard extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._id = `agc-${++instanceCount}`;
     this._resizeObserver = new ResizeObserver(() => this._layout());
+    // A font that loads late moves the baseline of the readouts.
+    document.fonts?.ready.then(() => this._seat());
   }
 
   // The card picker builds its preview from this, so it needs a real entity.
@@ -349,14 +370,23 @@ class ArcGaugeCard extends HTMLElement {
   // undefined falls back to HA's own translated label for that field name.
   static getConfigForm() {
     const decimals = { name: 'decimals', selector: { number: { mode: 'box', min: 0, max: 4, step: 1 } } };
+    const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
     return {
       schema: [
         { name: 'entity', required: true, selector: { entity: { domain: ['sensor', 'number', 'input_number'] } } },
         { name: 'name', selector: { text: {} } },
         {
+          type: 'grid',
+          name: '',
+          schema: [
+            { name: 'name_position', selector: { select: { mode: 'dropdown', options: options(NAME_POSITIONS) } } },
+            { name: 'name_style', selector: { select: { mode: 'dropdown', options: options(NAME_STYLES) } } },
+          ],
+        },
+        {
           name: 'style',
           selector: {
-            select: { mode: 'dropdown', options: STYLES.map((value) => ({ value, label: STYLE_LABELS[value] })) },
+            select: { mode: 'dropdown', options: options(STYLE_LABELS) },
           },
         },
         {
@@ -404,10 +434,15 @@ class ArcGaugeCard extends HTMLElement {
     if (!STYLES.includes(style)) {
       throw new Error(`arc-gauge-card: "style" must be one of: ${STYLES.join(', ')}`);
     }
+    const [defaultPosition, defaultLook] = NAME_DEFAULTS[style];
+    const namePosition = config.name_position ?? defaultPosition;
+    if (!(namePosition in NAME_POSITIONS)) throw new Error('arc-gauge-card: "name_position" must be top or bottom');
+    const nameStyle = config.name_style ?? defaultLook;
+    if (!(nameStyle in NAME_STYLES)) throw new Error('arc-gauge-card: "name_style" must be box or plain');
     const colors =
       Array.isArray(config.colors) && config.colors.length ? config.colors.map(String) : DEFAULT_COLORS;
     const secondary = typeof config.secondary === 'string' ? { entity: config.secondary } : config.secondary;
-    this._config = { ...config, min, max, colors, secondary, style };
+    this._config = { ...config, min, max, colors, secondary, style, namePosition, nameStyle };
     this._build();
     this._layout();
     this._update();
@@ -444,14 +479,16 @@ class ArcGaugeCard extends HTMLElement {
 
   _build() {
     const root = this.shadowRoot;
-    root.innerHTML = template(this._config.style);
+    root.innerHTML = template(this._config);
     this._card = root.querySelector('ha-card');
     this._gauge = root.querySelector('.gauge');
     this._svg = root.querySelector('svg');
     this._values = root.querySelector('.values');
     this._primary = root.querySelector('.primary');
     this._secondary = root.querySelector('.secondary');
-    this._name = root.querySelector('.name, .pill');
+    this._name = root.querySelector('.name');
+    this._nameRow = root.querySelector('.name-row');
+    this._seatAt = null;
     this._pointers = [];
     this._lit = [];
     this._segments = null;
@@ -489,6 +526,7 @@ class ArcGaugeCard extends HTMLElement {
     this._labels = null;
     this._fades = null;
     this._shown = null;
+    this._seatAt = null;
 
     const svg = this._svg;
     svg.replaceChildren();
@@ -506,7 +544,9 @@ class ArcGaugeCard extends HTMLElement {
     const height = draw.call(this, svg, defs, width);
     svg.setAttribute('width', width);
     svg.setAttribute('height', height);
+    this._height = height;
     this._update();
+    this._seat();
   }
 
   // Geometry of an arc that is symmetric around the top of its circle. Angles
@@ -587,7 +627,8 @@ class ArcGaugeCard extends HTMLElement {
   }
 
   // The two end values of the scale, below the ends of the arc. With `inset`
-  // they go below the inner end of a mark that points to the pivot.
+  // they go below the inner end of a mark that points to the pivot. Returns
+  // the height of their baseline.
   _endLabels(svg, g, gap, inset = 0) {
     const { min, max } = this._config;
     const [x0, y0] = g.point(-g.half, g.r - inset);
@@ -601,12 +642,39 @@ class ArcGaugeCard extends HTMLElement {
     });
     right.textContent = shortNumber(max);
     svg.append(left, right);
+    return y0 + gap + 12;
   }
 
-  // Moves the readouts up into the bow of the arc. A narrow arc has no room
-  // for them between the end labels.
-  _tuck(width, height, offset) {
-    this._values.style.marginTop = width >= 130 ? `${Math.round(offset - height)}px` : '2px';
+  // Puts the main value at the height that the drawing asks for: on a
+  // baseline, or with the middle of its digits on a centre. The place of a
+  // baseline in its box depends on the font, so it is measured. The empty
+  // .base item of the readout lies on that baseline.
+  _seat() {
+    const values = this._values;
+    const seat = this._seatAt;
+    if (!values || !seat || !values.offsetHeight) return;
+    if (seat.margin !== undefined) {
+      values.style.marginTop = `${seat.margin}px`;
+      return;
+    }
+    const base = this._primary.querySelector('.base').getBoundingClientRect().top - values.getBoundingClientRect().top;
+    if (seat.baseline !== undefined) {
+      values.style.marginTop = `${(seat.baseline - base - this._height).toFixed(1)}px`;
+      return;
+    }
+    // Digits are about 0.71 em high.
+    const size = parseFloat(getComputedStyle(this._primary).fontSize);
+    const top = seat.centre + size * 0.355 - base;
+    values.style.top = `${top.toFixed(1)}px`;
+    // The name goes below the readouts, in the opening of the ring. It keeps
+    // room for the line of the second value when there is none, so the names
+    // of all rings are at one height.
+    if (this._config.namePosition === 'bottom') {
+      const gap = this._config.nameStyle === 'box' ? 5 : 1;
+      const secondLine = clamp(this.clientWidth * 0.064, 9, 13) * 1.3;
+      const below = top + this._primary.offsetHeight + secondLine + gap;
+      this._nameRow.style.marginTop = `${Math.min(gap + 1, below - this._height).toFixed(1)}px`;
+    }
   }
 
   _drawNeedle(svg, defs, width) {
@@ -623,7 +691,9 @@ class ArcGaugeCard extends HTMLElement {
     const fontSize = clamp(width * 0.036, 9, 12);
     const top = labelMode === 'none' ? stroke * 2 + 2 : fontSize + 8;
     const needleLength = clamp(width * 0.3, 18, 84);
-    const height = Math.ceil(top + sagitta + needleLength + 6);
+    const half = clamp(width * 0.017, 2, 6.5);
+    // The base of the needle is lowest at the two ends of the scale.
+    const height = Math.ceil(top + sagitta + needleLength * Math.cos(HALF_SWEEP) + half * Math.sin(HALF_SWEEP) + 2);
     const cx = width / 2;
     const cy = top + radius;
     const point = (angle, r) => [cx + r * Math.sin(angle), cy - r * Math.cos(angle)];
@@ -690,7 +760,6 @@ class ArcGaugeCard extends HTMLElement {
     const pointer = this._makePointer(cx, cy);
     const tipY = cy - radius - 2;
     const baseY = cy - radius + needleLength;
-    const half = clamp(width * 0.017, 2, 6.5);
     const glowHalf = clamp(width * 0.12, 8, 34);
     const needle = this._needle(cx, tipY, baseY, half);
     pointer.append(
@@ -777,8 +846,8 @@ class ArcGaugeCard extends HTMLElement {
       this._litPath(g, { stroke: paint, 'stroke-width': stroke }),
       pointer
     );
-    if (labels) this._endLabels(svg, g, stroke / 2);
-    this._tuck(width, height, g.top + stroke / 2 + clamp(width * 0.1, 10, 18));
+    const baseline = labels ? this._endLabels(svg, g, stroke / 2) : 0;
+    this._seatAt = width >= 130 ? { baseline } : { margin: 2 };
     return height;
   }
 
@@ -806,8 +875,8 @@ class ArcGaugeCard extends HTMLElement {
       svgEl('line', { class: 'marker', x1: g.cx, y1: tipY - 3, x2: g.cx, y2: tipY + length + 3, 'stroke-width': clamp(width * 0.017, 2, 3) })
     );
     svg.append(pointer);
-    if (labels) this._endLabels(svg, g, 0, length + 3);
-    this._tuck(width, height, g.top + length + clamp(width * 0.08, 8, 14));
+    const baseline = labels ? this._endLabels(svg, g, 0, length + 3) : 0;
+    this._seatAt = width >= 130 ? { baseline } : { margin: 2 };
     return height;
   }
 
@@ -850,8 +919,8 @@ class ArcGaugeCard extends HTMLElement {
       this._litPath(g, { stroke: paint, 'stroke-width': 3 }),
       pointer
     );
-    if (labels) this._endLabels(svg, g, 1);
-    this._tuck(width, height, g.top + clamp(width * 0.12, 12, 20));
+    const baseline = labels ? this._endLabels(svg, g, 1) : 0;
+    this._seatAt = width >= 130 ? { baseline } : { margin: 2 };
     return height;
   }
 
@@ -900,13 +969,15 @@ class ArcGaugeCard extends HTMLElement {
       masked('lit', this._litPath(g, { stroke: '#fff', 'stroke-width': stroke }), 1)
     );
 
-    // The readouts go in the ring when it is wide enough, and the name goes
-    // in the opening at the bottom.
+    // The readouts go in the ring when it is wide enough: the main value on
+    // the centre. A name at the bottom then goes in the opening of the ring.
     const inside = 2 * g.r - stroke >= 84;
+    const opening = inside && this._config.namePosition === 'bottom';
     this._values.classList.toggle('below', !inside);
-    this._values.style.top = inside ? `${Math.round(g.cy + 4)}px` : '';
-    this._name.style.marginTop = inside ? `${Math.round(-(stroke / 2 + 2) - 9)}px` : '';
-    this._name.style.maxWidth = inside ? `${Math.round(2 * g.r * Math.sin(Math.PI / 3) - stroke - 8)}px` : '';
+    this._values.style.top = '';
+    this._nameRow.style.marginTop = '';
+    this._name.style.maxWidth = opening ? `${Math.round(2 * g.r * Math.sin(Math.PI / 3) - stroke - 8)}px` : '';
+    if (inside) this._seatAt = { centre: g.cy };
     return height;
   }
 
