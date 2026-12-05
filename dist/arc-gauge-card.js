@@ -23,7 +23,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.2.0';
+const CARD_VERSION = '1.2.1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
