@@ -110,7 +110,7 @@ Options of `secondary`:
 | `slim` | The layout of `needle`, with a hairline needle and fewer marks. |
 | `glow` | A thin lit line with a band of light below it and a bright dot at the value. |
 | `ring` | A 240 degree ring with the readouts in the middle. |
-| `band` | A band with ticks between two coloured lines. A line in the band trails the needle, and a glow follows the needle below the band. A scale number grows when the needle comes near. |
+| `band` | A band with ticks between two coloured lines, and a slender needle. A line in the band trails the needle from zero, dim at zero and bright at the needle. A glow follows the needle below the band and lights up the lower line. A scale number grows when the needle comes near. |
 
 The styles `fill`, `segments`, `glow`, `ring` and `band` show the second readout below the main value. The first four are lower than `needle` and `slim`, and show only the two end values of the scale.
 
