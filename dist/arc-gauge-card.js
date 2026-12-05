@@ -23,7 +23,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.2.1';
+const CARD_VERSION = '1.2.2';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
@@ -189,7 +189,9 @@ const STYLE = `
   .needle { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--primary-text-color) 25%, transparent)); }
   .needle polygon { fill: var(--primary-text-color); }
   .needle .shade { opacity: 0.55; }
+  .bar { fill: var(--primary-text-color); stroke: var(--primary-text-color); stroke-linejoin: round; opacity: 0.9; }
   .glow stop, .light stop { stop-color: var(--agc-color); }
+  .hot stop { stop-color: color-mix(in srgb, var(--agc-color) 60%, #fff); }
   .fade stop { stop-color: var(--primary-text-color); }
   ha-card.unavailable .pointer { opacity: 0.2; }
   ha-card.unavailable .lit { opacity: 0; }
@@ -910,9 +912,10 @@ class ArcGaugeCard extends HTMLElement {
 
   // A band in two strips between two coloured lines: ticks in the outer
   // strip, and a soft glow in the inner strip. A line between the strips
-  // trails the needle: faint at the start, bright at the needle. The needle
-  // of the needle style crosses the band, and a wide glow follows it below
-  // the band. The scale numbers grow when the needle comes near.
+  // trails the needle from zero: dim at zero, bright at the needle. A plain
+  // bar needle crosses the band, and a wide glow follows it below the band
+  // and lights up the inner strip. The scale numbers grow when the needle
+  // comes near.
   _drawBand(svg, defs, width) {
     const { min, max } = this._config;
     const band = clamp(width * 0.12, 8, 26);
@@ -989,6 +992,30 @@ class ArcGaugeCard extends HTMLElement {
     strip.append(
       svgEl('path', { class: 'arc flat', d: g.d((middle + inner) / 2), stroke: paint, 'stroke-width': middle - inner })
     );
+    // Where the glow of the needle meets the thin line that closes the band,
+    // that line is brighter: a sharp core and a blurred halo. Each spot turns
+    // with the needle. The masks do not turn: they keep each spot on the line.
+    // The stops follow a bell curve, so the light fades in with no edge.
+    const hot = svgEl('radialGradient', { id: `${this._id}-hotlight`, class: 'hot' });
+    [[0, 1], [0.15, 0.92], [0.3, 0.75], [0.45, 0.52], [0.6, 0.3], [0.75, 0.13], [0.9, 0.03], [1, 0]].forEach(
+      ([offset, opacity]) => hot.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
+    );
+    defs.append(hot);
+    const onLine = (name, lineWidth, opacity, blur) => {
+      const spot = this._makePointer(g.cx, g.cy);
+      spot.append(svgEl('ellipse', {
+        cx: g.cx, cy: g.cy - inner, rx: clamp(width * 0.14, 12, 44), ry: band, fill: `url(#${this._id}-hotlight)`,
+      }));
+      const group = masked(name, svgEl('path', {
+        d: g.d(inner), fill: 'none', stroke: '#fff', 'stroke-width': lineWidth,
+      }));
+      group.setAttribute('opacity', opacity);
+      if (blur) group.style.filter = `blur(${blur}px)`;
+      group.append(spot);
+      return group;
+    };
+    const onStrip = svgEl('g');
+    onStrip.append(onLine('hothalo', 6, 0.55, 2), onLine('hot', 1.8, 0.9, 0));
     // The plate lies under both strips, so the glow rises from it with no
     // edge. The plate and the strip fade out at the two ends of the band.
     const body = fadedEnds('body', (6 * Math.PI) / 180, g.r);
@@ -1001,7 +1028,8 @@ class ArcGaugeCard extends HTMLElement {
       svgEl('path', { class: 'arc haze', d: g.d(outer), stroke: paint, 'stroke-width': line * 2.3 }),
       svgEl('path', { class: 'arc', d: g.d(outer), stroke: paint, 'stroke-width': line * 0.95 }),
       svgEl('path', { class: 'arc haze', d: g.d(inner), stroke: paint, 'stroke-width': 4 }),
-      svgEl('path', { class: 'arc', d: g.d(inner), stroke: paint, 'stroke-width': 1, opacity: 0.75 })
+      svgEl('path', { class: 'arc', d: g.d(inner), stroke: paint, 'stroke-width': 1, opacity: 0.75 }),
+      onStrip
     );
 
     // The ticks hang from the outer edge.
@@ -1023,12 +1051,13 @@ class ArcGaugeCard extends HTMLElement {
       );
     }
 
-    // The trail fades along the arc. On a shallow arc a horizontal gradient
-    // does that: _update puts its start at zero and its end at the needle.
+    // The trail starts at zero and grows brighter toward the needle. On a
+    // shallow arc a horizontal gradient does that: _update puts its start at
+    // zero and its end at the needle.
     const fade = svgEl('linearGradient', {
       id: `${this._id}-trail`, class: 'light', gradientUnits: 'userSpaceOnUse', y1: 0, y2: 0,
     });
-    [[0, 0], [0.5, 0.4], [1, 1]].forEach(([offset, opacity]) =>
+    [[0, 0.1], [0.5, 0.4], [1, 1]].forEach(([offset, opacity]) =>
       fade.append(svgEl('stop', { offset, 'stop-opacity': opacity }))
     );
     defs.append(fade);
@@ -1039,10 +1068,18 @@ class ArcGaugeCard extends HTMLElement {
       this._litPath(g, { class: 'arc lit flat', stroke: `url(#${this._id}-trail)`, 'stroke-width': trail * 0.8 }, middle)
     );
 
+    // A slender needle in one colour: thin at the tip, which stops at the
+    // outer line, and wider toward its inner end.
+    const tipY = g.cy - outer + line / 2;
+    const baseY = g.cy - outer + needleLength;
+    const wide = clamp(width * 0.0058, 1, 2.4);
+    const thin = wide * 0.15;
     const pointer = this._makePointer(g.cx, g.cy);
-    pointer.append(
-      this._needle(g.cx, g.cy - outer - 2, g.cy - outer + needleLength, clamp(width * 0.017, 2, 6.5))
-    );
+    pointer.append(svgEl('polygon', {
+      class: 'bar',
+      points: `${g.cx - thin},${tipY} ${g.cx + thin},${tipY} ${g.cx + wide},${baseY} ${g.cx - wide},${baseY}`,
+      'stroke-width': 0.6,
+    }));
     svg.append(pointer);
 
     // The numbers go on top of the needle. Their soft outline keeps them
