@@ -25,7 +25,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.3.0';
+const CARD_VERSION = '1.3.1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
@@ -323,6 +323,9 @@ const STYLE = `
   .style-ring .values { position: absolute; left: 0; right: 0; }
   .style-ring .values.below { position: static; margin-top: 2px; }
   .style-ring .value.primary { font-size: clamp(11px, 12cqw, 25px); }
+  /* A smaller value leaves free space between it and the band. */
+  .style-band .value.primary { font-size: clamp(11px, 11cqw, 23px); }
+  .style-band .value.secondary { font-size: clamp(9px, 5.25cqw, 10.6px); }
 
   @media (prefers-reduced-motion: reduce) {
     .pointer, .lit, .seg, .grow { transition: none; }
@@ -646,9 +649,10 @@ class ArcGaugeCard extends HTMLElement {
   }
 
   // Puts the main value at the height that the drawing asks for: on a
-  // baseline, or with the middle of its digits on a centre. The place of a
-  // baseline in its box depends on the font, so it is measured. The empty
-  // .base item of the readout lies on that baseline.
+  // baseline, with the top of its digits at a height, or with the middle of
+  // its digits on a centre. The place of a baseline in its box depends on the
+  // font, so it is measured. The empty .base item of the readout lies on that
+  // baseline.
   _seat() {
     const values = this._values;
     const seat = this._seatAt;
@@ -664,6 +668,10 @@ class ArcGaugeCard extends HTMLElement {
     }
     // Digits are about 0.71 em high.
     const size = parseFloat(getComputedStyle(this._primary).fontSize);
+    if (seat.top !== undefined) {
+      values.style.marginTop = `${(seat.top + size * 0.71 - base - this._height).toFixed(1)}px`;
+      return;
+    }
     const top = seat.centre + size * 0.355 - base;
     values.style.top = `${top.toFixed(1)}px`;
     // The name goes below the readouts, in the opening of the ring. It keeps
@@ -984,9 +992,10 @@ class ArcGaugeCard extends HTMLElement {
   // A band in two strips between two coloured lines: ticks in the outer
   // strip, and a soft glow in the inner strip. A line between the strips
   // trails the needle from zero: dim at zero, bright at the needle. A plain
-  // bar needle crosses the band, and a wide glow follows it below the band
-  // and lights up the inner strip. The scale numbers grow when the needle
-  // comes near.
+  // bar needle crosses the band and stops a short distance below it. A soft
+  // glow follows it below the band and lights up the inner strip. The min
+  // and max numbers hang below the ends of the band. The numbers between
+  // them grow when the needle comes near.
   _drawBand(svg, defs, width) {
     const { min, max } = this._config;
     const band = clamp(width * 0.12, 8, 26);
@@ -999,11 +1008,31 @@ class ArcGaugeCard extends HTMLElement {
     const middle = outer - band * 0.48;
     const inner = outer - band;
     const line = clamp(width * 0.014, 2, 3);
-    // The needle reaches past the numbers, into the dial.
-    const needleLength = clamp(width * 0.3, 18, 84);
-    const labelRadius = inner - 4 - grown / 2;
-    const lowest = Math.min(outer - needleLength, labelMode === 'none' ? inner : labelRadius - grown / 2);
-    const height = Math.ceil(g.cy - lowest * Math.cos(g.half) + 3);
+    // The needle stops a short distance below the band, above the numbers.
+    const reach = clamp(width * 0.03, 3, 8);
+    const needleLength = band + reach;
+    // The digits of a grown number stay clear of the end of the needle.
+    const labelRadius = inner - reach - 2.5 - grown * 0.36;
+    // The min and max numbers hang below the two ends of the band.
+    const endBaseline = g.cy - inner * Math.cos(g.half) + size * 0.72 + 4;
+    let height;
+    if (labelMode === 'none') {
+      // Without numbers the value sits a fixed depth below the band, so a
+      // narrow card keeps its height.
+      const lowest = Math.min(outer - clamp(width * 0.3, 18, 84), inner);
+      height = Math.ceil(g.cy - lowest * Math.cos(g.half) + 3);
+      // Clears the margin of a wider layout after a resize.
+      this._seatAt = { margin: 0 };
+    } else {
+      const lowest = Math.min(inner - reach, labelRadius - grown / 2);
+      height = Math.ceil(Math.max(g.cy - lowest * Math.cos(g.half), endBaseline) + 3);
+      // The digits start a fixed distance below the row of numbers, measured
+      // at a quarter of the scale. The place comes from the geometry, not from
+      // the numbers of the scale, so all gauges of one width put their value
+      // at one height.
+      const quarter = g.cy - labelRadius * Math.cos(g.half / 2) + size * 0.36;
+      this._seatAt = { top: quarter + width * 0.095 };
+    }
     const paint = this._gradient(defs, g.cx - outer * Math.sin(g.half), g.cx + outer * Math.sin(g.half));
     const grey = (level) => `rgb(${Math.round(level * 255)}, ${Math.round(level * 255)}, ${Math.round(level * 255)})`;
     const corners = (...angles) =>
@@ -1038,11 +1067,11 @@ class ArcGaugeCard extends HTMLElement {
     // The glow at the needle is a soft spot below the band. It turns with the
     // needle. The clip and the mask do not turn: the clip keeps the glow off
     // the band, and the mask fades it out toward the two ends.
-    const light = this._glow(defs, g.cx, g.cy, inner, [[0, 0.36], [0.2, 0.29], [0.4, 0.19], [0.6, 0.1], [0.8, 0.035], [1, 0]]);
-    const depth = clamp(width * 0.44, 18, 90);
+    const light = this._glow(defs, g.cx, g.cy, inner, [[0, 0.234], [0.2, 0.19], [0.4, 0.124], [0.6, 0.065], [0.8, 0.023], [1, 0]]);
+    const depth = clamp(width * 0.33, 13.5, 67.5);
     const spot = this._makePointer(g.cx, g.cy);
     spot.append(
-      svgEl('ellipse', { cx: g.cx, cy: g.cy - inner, rx: clamp(width * 0.37, 18, 82), ry: depth, fill: light.fill })
+      svgEl('ellipse', { cx: g.cx, cy: g.cy - inner, rx: clamp(width * 0.28, 13.5, 61.5), ry: depth, fill: light.fill })
     );
     const faded = fadedEnds('spot', (24 * Math.PI) / 180, inner - depth / 2);
     faded.append(spot);
@@ -1153,14 +1182,27 @@ class ArcGaugeCard extends HTMLElement {
     }));
     svg.append(pointer);
 
-    // The numbers go on top of the needle. Their soft outline keeps them
-    // readable where the needle passes.
+    // The min and max numbers do not grow. They are centred below the middle
+    // of each end of the band, clear of the end of its inner line.
+    if (labelMode !== 'none') {
+      for (const [value, side] of [[min, -1], [max, 1]]) {
+        const [x] = g.point(side * g.half, g.r);
+        const el = svgEl('text', { class: 'scale', x, y: endBaseline, 'font-size': size, 'text-anchor': 'middle' });
+        el.textContent = shortNumber(value);
+        svg.append(el);
+      }
+    }
+
+    // The numbers between min and max go on top of the needle. Their soft
+    // outline keeps them readable where the needle passes.
     const values = [];
+    const between = (value) => value > min + 1e-9 && value < max - 1e-9;
     if (labelMode === 'ends') {
-      values.push(min, max);
-      if (min < 0 && max > 0) values.push(0);
+      if (between(0)) values.push(0);
     } else if (labelMode === 'full') {
-      for (let n = Math.ceil(min / major - 1e-9); n * major <= max + 1e-9; n++) values.push(n * major);
+      for (let n = Math.ceil(min / major - 1e-9); n * major <= max + 1e-9; n++) {
+        if (between(n * major)) values.push(n * major);
+      }
     }
     // The distance, as a part of the scale, at which a number starts to grow.
     const near = labelMode === 'full' ? major / (max - min) : 0.4;

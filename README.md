@@ -54,7 +54,7 @@ The Marketplace adds the dashboard resource for you.
 1. Download `arc-gauge-card.js` from the [latest release](https://github.com/straybiker/arc-gauge-card/releases/latest), or from the `dist` folder.
 2. Copy the file to `/config/www/arc-gauge-card.js`.
 3. Go to **Settings > Dashboards**, select the three dots, then **Resources**.
-4. Add the URL `/local/arc-gauge-card.js?v=1.3.0` with the type **JavaScript module**.
+4. Add the URL `/local/arc-gauge-card.js?v=1.3.1` with the type **JavaScript module**.
 5. Reload the browser page.
 
 Home Assistant caches files in `/local/` for 31 days. After each manual update, change the number after `?v=`. If you do not, browsers keep the old file.
@@ -112,7 +112,7 @@ Options of `secondary`:
 | `slim` | The layout of `needle`, with a hairline needle and fewer marks. |
 | `glow` | A thin lit line with a band of light below it and a bright dot at the value. |
 | `ring` | A 240 degree ring with the readouts in the middle. |
-| `band` | A band with ticks between two coloured lines, and a slender needle. A line in the band trails the needle from zero, dim at zero and bright at the needle. A glow follows the needle below the band and lights up the lower line. A scale number grows when the needle comes near. |
+| `band` | A band with ticks between two coloured lines, and a short, slender needle that stops just below the band. A line in the band trails the needle from zero, dim at zero and bright at the needle. A soft glow follows the needle below the band and lights up the lower line. The minimum and the maximum are below the two ends of the band. The scale numbers between them grow when the needle comes near. |
 
 The styles `fill`, `segments`, `glow`, `ring` and `band` show the second readout below the main value. The first four are lower than `needle` and `slim`, and show only the two end values of the scale.
 
@@ -258,7 +258,7 @@ The card reads these theme variables: `--primary-text-color`, `--secondary-text-
 | "name_position must be top or bottom" | Use `top` or `bottom`. |
 | "name_style must be box or plain" | Use `box` or `plain`. |
 
-The browser console shows the loaded version: `ARC-GAUGE-CARD 1.3.0`.
+The browser console shows the loaded version: `ARC-GAUGE-CARD 1.3.1`.
 
 Tested with Home Assistant 2026.11.
 
