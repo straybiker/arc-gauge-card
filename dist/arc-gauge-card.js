@@ -25,7 +25,7 @@
  */
 
 // Must match the tag of the GitHub release.
-const CARD_VERSION = '1.3.1';
+const CARD_VERSION = '1.3.2';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HALF_SWEEP = (42 * Math.PI) / 180;
 const RING_HALF_SWEEP = (120 * Math.PI) / 180;
@@ -323,6 +323,14 @@ const STYLE = `
   .style-ring .values { position: absolute; left: 0; right: 0; }
   .style-ring .values.below { position: static; margin-top: 2px; }
   .style-ring .value.primary { font-size: clamp(11px, 12cqw, 25px); }
+  /* The digits are on the centre of the ring, not the digits and the unit
+     together. The side columns are equal while there is room. A long value
+     moves aside, so that the unit stays off the ring. */
+  .style-ring .values:not(.below) .value.primary { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .style-ring .value.primary > * { grid-row: 1; }
+  .style-ring .value.primary ha-icon { grid-column: 1; justify-self: end; }
+  .style-ring .value.primary .num, .style-ring .value.primary .base { grid-column: 2; }
+  .style-ring .value.primary .unit { grid-column: 3; justify-self: start; }
   /* A smaller value leaves free space between it and the band. */
   .style-band .value.primary { font-size: clamp(11px, 11cqw, 23px); }
   .style-band .value.secondary { font-size: clamp(9px, 5.25cqw, 10.6px); }
@@ -985,6 +993,7 @@ class ArcGaugeCard extends HTMLElement {
     this._values.style.top = '';
     this._nameRow.style.marginTop = '';
     this._name.style.maxWidth = opening ? `${Math.round(2 * g.r * Math.sin(Math.PI / 3) - stroke - 8)}px` : '';
+    this._primary.style.width = inside ? `${Math.floor(2 * g.r - stroke - 6)}px` : '';
     if (inside) this._seatAt = { centre: g.cy };
     return height;
   }
